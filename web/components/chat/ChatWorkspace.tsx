@@ -364,16 +364,18 @@ export function ChatWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Only the conversation scrolls; the composer stays docked below it. */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="relative isolate flex min-w-0 flex-1 flex-col">
+        {/* A soft glow in the brand's indigo, violet and blue, rising behind the question box. */}
+        <div aria-hidden="true" className="chat-glow pointer-events-none absolute inset-0 -z-10" />
+        {/* Only the conversation scrolls; the composer stays docked below it. Its last
+            1.5rem fades out, so text slides under the glow rather than being cut off. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
             {body}
             <div ref={endRef} />
           </div>
         </div>
-        <div className="relative shrink-0 bg-paper pb-3 md:pb-4">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-linear-to-t from-paper to-paper/0" />
+        <div className="relative shrink-0 pb-3 md:pb-4">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 sm:px-6">
             {askError ? <Notice tone="error">{askError}</Notice> : null}
             {canAsk || messages.length > 0 ? (

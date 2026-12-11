@@ -75,6 +75,49 @@ const TrashIcon = () => (
     <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v5M13.5 10.5v5" />
   </Icon>
 );
+const ChevronIcon = ({ open }: { open: boolean }) => (
+  <Icon className={`size-3.5 transition-transform duration-200 ${open ? "" : "rotate-180"}`}>
+    <path d="m7 14 5-5 5 5" />
+  </Icon>
+);
+
+/**
+ * A sidebar group's heading: its name, a hairline to the edge and a small box that folds the
+ * group away. The whole row is the button, so it is easy to hit on a phone.
+ */
+function SectionHeading({ id, label, open, onToggle }: { id: string; label: string; open: boolean; onToggle: () => void }) {
+  return (
+    <h2>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={id}
+        className="group flex min-h-9 w-full items-center gap-3 rounded-input px-1.5 text-left"
+      >
+        <span className="text-[0.6875rem] font-bold tracking-[0.12em] text-muted uppercase">{label}</span>
+        <span aria-hidden="true" className="h-px flex-1 bg-(--side-rule)" />
+        <span
+          aria-hidden="true"
+          className="inline-flex size-6 items-center justify-center rounded-md border border-(--side-rule) bg-ink/4 text-muted transition-colors group-hover:text-ink"
+        >
+          <ChevronIcon open={open} />
+        </span>
+        <span className="sr-only">{open ? "Hide" : "Show"}</span>
+      </button>
+    </h2>
+  );
+}
+
+/** The current page: a glowing gradient pill with a lit bar on its left and a dot on its right. */
+const activeItem =
+  "bg-brand-gradient text-white shadow-[0_0.625rem_1.5rem_-0.5rem_rgb(123_53_232/0.7)] ring-1 ring-white/15";
+const ActiveBar = () => (
+  <span
+    aria-hidden="true"
+    className="absolute top-1/2 -left-1.5 h-6 w-1 -translate-y-1/2 rounded-full bg-violet shadow-[0_0_0.75rem_rgb(123_53_232/0.95)] dark:bg-[#c7b6ff]"
+  />
+);
 
 const NAV: { section: Section; href: string; label: string; icon: (props: { className?: string }) => ReactNode }[] = [
   { section: "chat", href: "/ask", label: "Ask", icon: AskIcon },
@@ -245,7 +288,7 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
   return (
     <div className="flex h-dvh w-full overflow-hidden">
       <aside
-        className={`flex shrink-0 flex-col bg-(--tint-a) transition-[width] duration-200 max-md:hidden ${
+        className={`sidebar-surface flex shrink-0 flex-col transition-[width] duration-200 max-md:hidden ${
           collapsed ? "w-18" : "w-72"
         }`}
       >
@@ -397,6 +440,11 @@ function Sidebar({
   onLogout: () => void;
   loggingOut: boolean;
 }) {
+  // The drawer and the desktop sidebar can both be in the page, so their ids differ.
+  const idPrefix = inDrawer ? "drawer" : "sidebar";
+  const [open, setOpen] = useState({ workspace: true, recent: true });
+  const toggle = (group: keyof typeof open) => setOpen((was) => ({ ...was, [group]: !was[group] }));
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="flex h-11 items-center gap-2 md:mt-1">
@@ -418,10 +466,8 @@ function Sidebar({
         onClick={onNew}
         title={collapsed ? "New chat" : undefined}
         aria-label={collapsed ? "New chat" : undefined}
-        className={`mt-4 inline-flex min-h-11 items-center gap-3 rounded-pill text-sm font-semibold transition-colors ${
-          collapsed
-            ? "size-11 justify-center bg-paper text-ink shadow-[0_0.0625rem_0.25rem_rgb(0_0_0/0.08)] hover:text-brand"
-            : "w-fit bg-paper py-2 pr-5 pl-3.5 text-ink shadow-[0_0.0625rem_0.25rem_rgb(0_0_0/0.08)] hover:text-brand"
+        className={`mt-4 inline-flex min-h-11 items-center gap-3 rounded-input text-sm font-semibold text-ink ring-1 ring-(--side-rule) transition-colors hover:text-brand ${
+          collapsed ? "size-11 justify-center bg-paper/70" : "w-full bg-paper/70 py-2 pr-5 pl-3.5"
         }`}
       >
         <NewChatIcon />
@@ -429,7 +475,10 @@ function Sidebar({
       </button>
 
       <nav aria-label="Main" className="mt-4">
-        <ul className="flex flex-col gap-0.5">
+        {collapsed ? null : (
+          <SectionHeading id={`${idPrefix}-workspace`} label="Workspace" open={open.workspace} onToggle={() => toggle("workspace")} />
+        )}
+        <ul id={`${idPrefix}-workspace`} hidden={!collapsed && !open.workspace} className="mt-1 flex flex-col gap-1">
           {NAV.map((item) => {
             const current = item.section === active;
             const ItemIcon = item.icon;
@@ -441,12 +490,16 @@ function Sidebar({
                   aria-current={current ? "page" : undefined}
                   aria-label={collapsed ? item.label : undefined}
                   title={collapsed ? item.label : undefined}
-                  className={`flex min-h-11 items-center gap-3 rounded-pill text-sm font-medium transition-colors ${
+                  className={`relative flex min-h-11 items-center gap-3 rounded-input text-sm font-medium transition-colors ${
                     collapsed ? "w-11 justify-center" : "px-3.5"
-                  } ${current ? "bg-brand/12 text-brand" : "text-ink hover:bg-ink/6"}`}
+                  } ${current ? activeItem : "text-ink/90 hover:bg-ink/6"}`}
                 >
+                  {current ? <ActiveBar /> : null}
                   <ItemIcon />
                   {collapsed ? null : item.label}
+                  {current && !collapsed ? (
+                    <span aria-hidden="true" className="ml-auto size-1.5 rounded-full bg-white shadow-[0_0_0.5rem_white]" />
+                  ) : null}
                 </Link>
               </li>
             );
@@ -457,11 +510,13 @@ function Sidebar({
       {collapsed ? (
         <div className="flex-1" />
       ) : (
-        <section aria-labelledby={inDrawer ? "recent-drawer" : "recent-sidebar"} className="mt-5 flex min-h-0 flex-1 flex-col">
-          <h2 id={inDrawer ? "recent-drawer" : "recent-sidebar"} className="px-3.5 pb-1.5 text-xs font-semibold text-muted">
-            Recent chats
-          </h2>
-          <div className="-mx-1.5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5">
+        <section className={`mt-4 flex min-h-0 flex-col ${open.recent ? "flex-1" : ""}`}>
+          <SectionHeading id={`${idPrefix}-recent`} label="Recent chats" open={open.recent} onToggle={() => toggle("recent")} />
+          <div
+            id={`${idPrefix}-recent`}
+            hidden={!open.recent}
+            className="side-scroll -mx-1.5 mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5"
+          >
             {chats === null && chatsError ? (
               <div className="flex flex-col gap-2 px-3.5 text-sm">
                 <p className="text-danger">{chatsError}</p>
@@ -485,10 +540,13 @@ function Sidebar({
                         type="button"
                         onClick={() => onSelect(chat.id)}
                         aria-current={current ? "page" : undefined}
-                        className={`flex min-h-10 w-full items-center rounded-pill py-2 pr-11 pl-3.5 text-left text-sm transition-colors ${
-                          current ? "bg-brand/12 font-medium text-ink" : "text-ink/85 hover:bg-ink/6"
+                        className={`relative flex min-h-10 w-full items-center rounded-input py-2 pr-11 pl-3.5 text-left text-sm transition-colors ${
+                          current ? "bg-brand/14 font-medium text-ink ring-1 ring-brand/20" : "text-ink/85 hover:bg-ink/6"
                         }`}
                       >
+                        {current ? (
+                          <span aria-hidden="true" className="absolute top-1/2 -left-1.5 h-5 w-1 -translate-y-1/2 rounded-full bg-brand" />
+                        ) : null}
                         <span className="truncate">{chat.title}</span>
                       </button>
                       <button
@@ -509,7 +567,9 @@ function Sidebar({
         </section>
       )}
 
-      <div className={`mt-2 flex items-center gap-2 border-t border-line pt-3 ${collapsed ? "flex-col" : ""}`}>
+      {!collapsed && !open.recent ? <div className="flex-1" /> : null}
+
+      <div className={`mt-2 flex items-center gap-2 border-t border-(--side-rule) pt-3 ${collapsed ? "flex-col" : ""}`}>
         {collapsed ? null : (
           <>
             <Avatar email={email} />
@@ -566,7 +626,7 @@ function Drawer({ open, onClose, children }: { open: boolean; onClose: () => voi
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="animate-drawer-in m-0 h-dvh max-h-none w-[min(19rem,86vw)] max-w-none border-0 bg-(--tint-a) p-0 text-ink shadow-2xl backdrop:bg-black/45"
+      className="animate-drawer-in m-0 h-dvh max-h-none w-[min(19rem,86vw)] max-w-none border-0 sidebar-surface p-0 text-ink shadow-2xl backdrop:bg-black/45"
     >
       {open ? <div className="flex h-full flex-col">{children}</div> : null}
     </dialog>

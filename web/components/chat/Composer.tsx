@@ -133,7 +133,7 @@ export function Composer({
   return (
     <form
       onSubmit={submit}
-      className="flex flex-col gap-2 rounded-panel border border-line bg-paper p-3 shadow-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20"
+      className="flex flex-col gap-2 rounded-panel border border-line bg-paper p-3 shadow-[0_0.75rem_2rem_-1rem_rgb(20_24_80/0.35)] focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 dark:bg-cream dark:shadow-[0_1rem_2.5rem_-1rem_rgb(0_0_0/0.7)]"
     >
       <label htmlFor="question" className="sr-only">
         Your question

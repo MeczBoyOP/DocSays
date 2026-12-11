@@ -185,6 +185,61 @@ body {
   }
 }
 
+/* The Ask page's backdrop: one wide bloom of indigo light behind the lower middle, where
+   the question box sits, with violet and blue at its edges. Strong in the dark theme,
+   a pale wash in the light one; the colours come from the logo. */
+.chat-glow {
+  background:
+    radial-gradient(62% 58% at 50% 72%, var(--chat-glow-core), transparent 72%),
+    radial-gradient(38% 40% at 26% 80%, var(--chat-glow-left), transparent 70%),
+    radial-gradient(38% 40% at 74% 78%, var(--chat-glow-right), transparent 70%);
+}
+:root,
+.light-scope {
+  --chat-glow-core: rgb(59 34 201 / 0.13);
+  --chat-glow-left: rgb(123 53 232 / 0.1);
+  --chat-glow-right: rgb(10 120 245 / 0.1);
+}
+.dark {
+  --chat-glow-core: rgb(40 56 160 / 0.5);
+  --chat-glow-left: rgb(123 53 232 / 0.2);
+  --chat-glow-right: rgb(10 120 245 / 0.18);
+}
+
+/* The signed-in sidebar: a deep column of the logo's indigo that turns violet towards the
+   bottom, lit from the top corner and from below. A lavender version in the light theme. */
+.sidebar-surface {
+  background:
+    radial-gradient(90% 40% at 0% 0%, var(--side-glow-top), transparent 70%),
+    radial-gradient(120% 45% at 30% 100%, var(--side-glow-bottom), transparent 75%),
+    linear-gradient(180deg, var(--side-a) 0%, var(--side-b) 55%, var(--side-c) 100%);
+  border-right: 1px solid var(--side-edge);
+}
+:root,
+.light-scope {
+  --side-a: #f5f3ff;
+  --side-b: #efebff;
+  --side-c: #e8e1ff;
+  --side-glow-top: rgb(59 34 201 / 0.08);
+  --side-glow-bottom: rgb(123 53 232 / 0.16);
+  --side-edge: rgb(80 25 176 / 0.1);
+  --side-rule: rgb(80 25 176 / 0.14);
+}
+.dark {
+  --side-a: #0d0f2b;
+  --side-b: #141239;
+  --side-c: #1f1349;
+  --side-glow-top: rgb(59 34 201 / 0.28);
+  --side-glow-bottom: rgb(123 53 232 / 0.3);
+  --side-edge: rgb(168 140 255 / 0.1);
+  --side-rule: rgb(168 140 255 / 0.16);
+}
+/* A slim scrollbar that only shows its thumb. */
+.side-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--side-rule) transparent;
+}
+
 /* The surface the drawn documents lie on. */
 @utility bg-desk {
   background:
