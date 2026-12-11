@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { AnswerCard, CheckFragment, HandbookPage, NotFoundFragment, VersionsFragment } from "@/components/landing/Art";
 import { HeaderActions } from "@/components/landing/HeaderActions";
 import { Wordmark } from "@/components/Wordmark";
@@ -74,7 +75,33 @@ const PROMISES = [
   },
 ];
 
+/** Each promise card gets its own surface, so the four read as a set, not a list. */
+const PROMISE_CARDS = [
+  { card: "bg-tint ring-1 ring-brand/10 lg:col-span-7", body: "text-muted" },
+  { card: "dark bg-paper text-ink ring-1 ring-line lg:col-span-5", body: "text-muted" },
+  { card: "bg-cta text-white lg:col-span-5", body: "text-white/80" },
+  { card: "bg-cream ring-1 ring-line lg:col-span-7", body: "text-muted" },
+];
+
+const NAV = [
+  { href: "#refusals", label: "What it won’t do" },
+  { href: "#steps", label: "How it works" },
+  { href: "#yours", label: "Privacy" },
+];
+
 const pill = "inline-flex min-h-12 items-center justify-center rounded-pill px-6 text-[0.9375rem] font-semibold transition-colors";
+
+/** A section's place on the page, as a small numbered tag above its heading. */
+function SectionTag({ n, children }: { n: string; children: ReactNode }) {
+  return (
+    <p className="mb-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand">
+      <span className="inline-flex h-7 min-w-10 items-center justify-center rounded-pill border border-brand/40 px-2.5 font-display tracking-normal">
+        {n}
+      </span>
+      {children}
+    </p>
+  );
+}
 
 export default function LandingPage() {
   return (
@@ -82,6 +109,20 @@ export default function LandingPage() {
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-256" />
       <header className={`${container} flex items-center justify-between gap-4 py-5`}>
         <Wordmark />
+        <nav aria-label="On this page" className="max-lg:hidden">
+          <ul className="flex items-center gap-1 rounded-pill border border-line bg-paper/70 p-1 backdrop-blur">
+            {NAV.map((item) => (
+              <li key={item.href}>
+                <a
+                  href={item.href}
+                  className="inline-flex min-h-10 items-center rounded-pill px-4 text-sm font-medium text-muted transition-colors hover:bg-cream hover:text-ink"
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
         <HeaderActions />
       </header>
 
@@ -91,6 +132,10 @@ export default function LandingPage() {
         <section className={`${container} pt-8 sm:pt-12 lg:pt-[clamp(1rem,4svh,3rem)]`}>
           <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
             <div className="flex flex-col gap-7 lg:col-span-6 lg:pr-4">
+              <p className="inline-flex w-fit items-center gap-2.5 rounded-pill border border-brand/20 bg-brand/6 px-4 py-1.5 text-sm font-medium text-ink">
+                <span aria-hidden="true" className="size-2 rounded-full bg-success" />
+                Free to use. Your documents are visible to your account only.
+              </p>
               <h1 className="font-display text-[clamp(2.4rem,4.1vw,3.9rem)] font-semibold leading-[1.02] tracking-[-0.035em] text-balance text-ink">
                 Ask your documents. Check every answer against the page.
               </h1>
@@ -110,9 +155,6 @@ export default function LandingPage() {
                   Log in
                 </Link>
               </div>
-              <p className="max-w-[38ch] text-sm leading-relaxed text-muted">
-                Free to use. Your documents are visible to your account only.
-              </p>
             </div>
 
             <figure className="art-spacing lg:art-fit-screen lg:col-span-6">
@@ -134,6 +176,7 @@ export default function LandingPage() {
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
             <div className="lg:col-span-4">
               <div className="lg:sticky lg:top-10">
+                <SectionTag n="01">What it won’t do</SectionTag>
                 <h2
                   id="refusals"
                   className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
@@ -163,6 +206,7 @@ export default function LandingPage() {
         <section className={`${container} mt-28 sm:mt-40`} aria-labelledby="steps">
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
             <div className="lg:col-span-4">
+              <SectionTag n="02">How it works</SectionTag>
               <h2
                 id="steps"
                 className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
@@ -200,20 +244,23 @@ export default function LandingPage() {
 
         {/* Privacy and handling: plain statements, no icons. */}
         <section className={`${container} mt-28 sm:mt-40`} aria-labelledby="yours">
+          <SectionTag n="03">Privacy</SectionTag>
           <h2
             id="yours"
             className="max-w-[18ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
           >
             Your documents stay yours, and stay put.
           </h2>
-          <dl className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2">
-            {PROMISES.map((item) => (
-              <div key={item.title} className="relative pt-5">
-                <span aria-hidden="true" className="bg-brand-gradient absolute inset-x-0 top-0 h-0.5 rounded-pill" />
-                <dt className="font-display text-lg font-semibold tracking-tight">{item.title}</dt>
-                <dd className="mt-1.5 max-w-[52ch] leading-relaxed text-muted">{item.body}</dd>
-              </div>
-            ))}
+          <dl className="mt-10 grid gap-4 sm:gap-5 lg:grid-cols-12">
+            {PROMISES.map((item, index) => {
+              const style = PROMISE_CARDS[index % PROMISE_CARDS.length]!;
+              return (
+                <div key={item.title} className={`${style.card} rounded-panel p-7 sm:p-9`}>
+                  <dt className="font-display text-xl font-semibold tracking-tight">{item.title}</dt>
+                  <dd className={`mt-2 max-w-[52ch] leading-relaxed ${style.body}`}>{item.body}</dd>
+                </div>
+              );
+            })}
           </dl>
           <p className="mt-12 max-w-[64ch] leading-relaxed text-muted">
             Works with PDF, Word (.docx), Markdown and plain text files, up to 50 MB each.
@@ -221,21 +268,26 @@ export default function LandingPage() {
         </section>
 
         <section className={`${container} mb-20 mt-28 sm:mt-40`}>
-          <div className="bg-cta flex flex-col gap-8 rounded-panel px-6 py-12 text-white shadow-[0_1.875rem_3.75rem_-2.2rem_rgb(42_15_184/0.8)] sm:px-14 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h2 className="max-w-[18ch] font-display text-[clamp(1.9rem,3.4vw,2.75rem)] font-semibold leading-[1.06] tracking-tight">
+          <div className="bg-cta relative isolate flex flex-col items-center gap-8 overflow-hidden rounded-panel px-6 py-16 text-center text-white shadow-[0_1.875rem_3.75rem_-2.2rem_rgb(42_15_184/0.8)] sm:px-14 sm:py-24">
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-40 -left-28 -z-10 size-96 rounded-full border-[3rem] border-white/8"
+            />
+            <span aria-hidden="true" className="absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-white/8" />
+            <div className="flex flex-col items-center">
+              <h2 className="max-w-[16ch] font-display text-[clamp(2.2rem,5vw,4rem)] font-semibold leading-[1.02] tracking-[-0.03em] text-balance">
                 Start with a document you know well.
               </h2>
-              <p className="mt-4 max-w-[46ch] text-lg leading-relaxed text-white/80">
+              <p className="mt-5 max-w-[46ch] text-lg leading-relaxed text-white/80">
                 Ask it something you already know the answer to, then open the source and see whether the quote holds
                 up.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <Link href="/signup" className={`${pill} bg-white text-indigo hover:bg-white/90`}>
                 Create an account
               </Link>
-              <Link href="/login" className={`${pill} text-white underline-offset-4 hover:underline`}>
+              <Link href="/login" className={`${pill} border border-white/50 text-white hover:border-white hover:bg-white/10`}>
                 Log in
               </Link>
             </div>
@@ -243,10 +295,19 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className={`${container} flex flex-col gap-3 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between`}>
-          <Wordmark />
-          <p>Built for the ViralLens take-home. Runs on free models.</p>
+      {/* Dark in both themes: the `dark` class flips the colour tokens inside it. */}
+      <footer className="dark overflow-hidden border-t border-line bg-paper text-ink">
+        <div className={`${container} pt-14`}>
+          <div className="flex flex-col gap-3 border-b border-line pb-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
+            <Wordmark />
+            <p>Built for the ViralLens take-home. Runs on free models.</p>
+          </div>
+          <p
+            aria-hidden="true"
+            className="select-none pb-6 pt-6 text-center font-display text-[clamp(5rem,23vw,18.5rem)] font-bold leading-none tracking-[-0.06em] text-ink/6"
+          >
+            Docsays
+          </p>
         </div>
       </footer>
     </div>
