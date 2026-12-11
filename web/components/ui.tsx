@@ -43,6 +43,8 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   hint?: string;
   error?: string;
   ref?: Ref<HTMLInputElement>;
+  /** A small control inside the input's right edge, such as "show password". */
+  trailing?: ReactNode;
 };
 
 /**
@@ -51,7 +53,7 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
  * not a live region: a form that shows new errors must move focus to the first invalid
  * input itself, or nothing is announced.
  */
-export function Field({ id, label, hint, error, ref, ...rest }: FieldProps) {
+export function Field({ id, label, hint, error, ref, trailing, ...rest }: FieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
@@ -60,16 +62,19 @@ export function Field({ id, label, hint, error, ref, ...rest }: FieldProps) {
       <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
       </label>
-      <input
-        {...rest}
-        ref={ref}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        className={`min-h-11 rounded-input border bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 ${
-          error ? "border-danger" : "border-line hover:border-muted"
-        }`}
-      />
+      <div className="relative">
+        <input
+          {...rest}
+          ref={ref}
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`min-h-12 w-full rounded-input border bg-paper px-3.5 text-base text-ink transition-[border-color,box-shadow] placeholder:text-muted/70 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 ${
+            trailing ? "pr-12" : ""
+          } ${error ? "border-danger" : "border-line hover:border-muted"}`}
+        />
+        {trailing ? <div className="absolute inset-y-0 right-1 flex items-center">{trailing}</div> : null}
+      </div>
       {hint ? (
         <p id={hintId} className="text-sm text-muted">
           {hint}

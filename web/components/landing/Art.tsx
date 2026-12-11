@@ -22,6 +22,67 @@ function Chip({ n, tone = "brand" }: { n: number; tone?: "brand" | "solid" }) {
   );
 }
 
+/** Table 4.1 of the handbook, with the quoted row marked and numbered in the margin. */
+function LeaveTable() {
+  return (
+    <>
+      <p className="mt-4 text-art-11 font-semibold">Table 4.1 Annual leave by length of service</p>
+      <div className="relative mt-1.5">
+        <table className="w-full border-collapse text-left text-art-12 leading-tight">
+          <thead>
+            <tr className="border-y border-ink/70 text-art-11">
+              <th className="py-1.5 pr-2 font-semibold">Length of service</th>
+              <th className="py-1.5 pr-2 text-right font-semibold">Days a year</th>
+              <th className="py-1.5 text-right font-semibold">Carry over</th>
+            </tr>
+          </thead>
+          <tbody className="text-ink/85">
+            <tr className="border-b border-ink/10">
+              <td className="py-1.5 pr-2">Under 3 years</td>
+              <td className="py-1.5 pr-2 text-right tabular-nums">25</td>
+              <td className="py-1.5 text-right">up to 5 days</td>
+            </tr>
+            <tr className="border-b border-ink/10 text-ink">
+              <td className="marker relative py-1.5 pl-1 pr-2 [--marker-delay:600ms]">
+                {/* A footnote mark in the margin, matching the citation in the answer. */}
+                <span className="absolute -left-6 top-1/2 inline-flex size-4.5 -translate-y-1/2 items-center justify-center rounded-full bg-brand font-sans text-art-10 font-semibold text-white sm:-left-7">
+                  1
+                </span>
+                3 to 5 years
+              </td>
+              <td className="marker py-1.5 pr-2 text-right font-semibold tabular-nums [--marker-delay:820ms]">27</td>
+              <td className="marker py-1.5 pr-1 text-right [--marker-delay:1040ms]">up to 5 days</td>
+            </tr>
+            <tr className="border-b border-ink/70">
+              <td className="py-1.5 pr-2">Over 5 years</td>
+              <td className="py-1.5 pr-2 text-right tabular-nums">30</td>
+              <td className="py-1.5 text-right">up to 8 days</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** Just the quoted table, cut from page 14: the source an answer's citation opens. */
+export function SourceExcerpt({ className = "" }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`light-scope relative w-full max-w-104 rounded-md bg-white px-7 pb-5 pt-4 text-ink shadow-[0_1px_0_var(--color-paper-edge),0_1.5rem_3rem_-1.75rem_rgba(23,23,28,0.45)] sm:px-9 ${className}`}
+    >
+      <div className="flex items-baseline justify-between gap-3 border-b border-ink/15 pb-2 text-art-10 text-muted">
+        <span>{SOURCE}</span>
+        <span className="shrink-0">page 14</span>
+      </div>
+      <div className="font-doc">
+        <LeaveTable />
+      </div>
+    </div>
+  );
+}
+
 /** Page 14 of the handbook, with the quoted table row marked. */
 export function HandbookPage({ className = "" }: { className?: string }) {
   return (
@@ -45,41 +106,7 @@ export function HandbookPage({ className = "" }: { className?: string }) {
           </span>
         </p>
 
-        <p className="mt-4 text-art-11 font-semibold">Table 4.1 Annual leave by length of service</p>
-        <div className="relative mt-1.5">
-          <table className="w-full border-collapse text-left text-art-12 leading-tight">
-            <thead>
-              <tr className="border-y border-ink/70 text-art-11">
-                <th className="py-1.5 pr-2 font-semibold">Length of service</th>
-                <th className="py-1.5 pr-2 text-right font-semibold">Days a year</th>
-                <th className="py-1.5 text-right font-semibold">Carry over</th>
-              </tr>
-            </thead>
-            <tbody className="text-ink/85">
-              <tr className="border-b border-ink/10">
-                <td className="py-1.5 pr-2">Under 3 years</td>
-                <td className="py-1.5 pr-2 text-right tabular-nums">25</td>
-                <td className="py-1.5 text-right">up to 5 days</td>
-              </tr>
-              <tr className="border-b border-ink/10 text-ink">
-                <td className="marker relative py-1.5 pl-1 pr-2 [--marker-delay:600ms]">
-                  {/* A footnote mark in the margin, matching the citation in the answer. */}
-                  <span className="absolute -left-6 top-1/2 inline-flex size-4.5 -translate-y-1/2 items-center justify-center rounded-full bg-brand font-sans text-art-10 font-semibold text-white sm:-left-7">
-                    1
-                  </span>
-                  3 to 5 years
-                </td>
-                <td className="marker py-1.5 pr-2 text-right font-semibold tabular-nums [--marker-delay:820ms]">27</td>
-                <td className="marker py-1.5 pr-1 text-right [--marker-delay:1040ms]">up to 5 days</td>
-              </tr>
-              <tr className="border-b border-ink/70">
-                <td className="py-1.5 pr-2">Over 5 years</td>
-                <td className="py-1.5 pr-2 text-right tabular-nums">30</td>
-                <td className="py-1.5 text-right">up to 8 days</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <LeaveTable />
 
         <h3 className="mt-5 text-art-15 font-semibold">4.3 Asking for leave</h3>
         <div className="relative">

@@ -329,6 +329,9 @@ bar. Sizes are in rem so the interface follows the reader's text size. The hero 
 drawn in one unit that scales with the screen's width and height, so on a MacBook Air
 (about 1280×690 to 1470×835 of browser space) the headline, both buttons and the whole
 picture fit on the first screen; on phones the picture keeps full size and stacks below.
+The sign-in pages show the same proof (an answer and the table row it quotes) beside the
+form; that picture sits in a CSS size container and scales to whatever height is left, so
+the page never scrolls on a laptop. Phones get the form alone, as an app would.
 
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

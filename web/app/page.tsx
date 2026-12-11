@@ -1,17 +1,9 @@
 import type { Metadata } from "next";
-import { Source_Serif_4 } from "next/font/google";
 import Link from "next/link";
 import { AnswerCard, CheckFragment, HandbookPage, NotFoundFragment, VersionsFragment } from "@/components/landing/Art";
 import { HeaderActions } from "@/components/landing/HeaderActions";
 import { Wordmark } from "@/components/Wordmark";
-
-/** Set only on the drawn document pages: their text is someone else's, not the app's. */
-const documentSerif = Source_Serif_4({
-  variable: "--font-source-serif",
-  subsets: ["latin"],
-  weight: ["400", "600"],
-  display: "swap",
-});
+import { documentSerif } from "@/lib/fonts";
 
 export const metadata: Metadata = {
   title: { absolute: "Docsays: answers from your documents, with the quote that proves them" },
