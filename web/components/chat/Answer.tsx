@@ -1,7 +1,8 @@
 "use client";
 
 import { NOT_FOUND_ANSWER, type AnswerSentence, type AnswerStage, type CitationView, type MessageView } from "@docsays/shared";
-import { Button, Spinner } from "../ui";
+import { Button } from "../ui";
+import { Working } from "../Working";
 
 export interface SelectedCitation {
   key: string;
@@ -228,9 +229,8 @@ export function PendingAnswerView({
           onSelect={onSelect}
         />
       ) : null}
-      <p role="status" className="flex items-center gap-2 text-sm text-muted">
-        <Spinner />
-        {pending.stage ? STAGE_LABEL[pending.stage] : "Sending your question"}
+      <p role="status" className="text-sm">
+        <Working label={pending.stage ? STAGE_LABEL[pending.stage] : "Sending your question"} />
       </p>
     </div>
   );

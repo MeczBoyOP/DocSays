@@ -13,7 +13,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { askQuestion } from "@/lib/chat";
+import { progressText } from "../Documents";
 import { Button, Notice, Spinner } from "../ui";
+import { Working, WorkingGlyph } from "../Working";
 import { AssistantAnswer, PendingAnswerView, type PendingAnswer, type SelectedCitation } from "./Answer";
 import { useChats } from "./ChatsContext";
 import { CitationPanel } from "./CitationPanel";
@@ -447,7 +449,7 @@ export function ChatWorkspace() {
               </svg>
               <span>Documents</span>
               <span className="inline-flex min-w-6 items-center justify-center rounded-pill bg-white/20 px-1.5 text-xs">
-                {processing ? <Spinner /> : documents.length}
+                {processing ? <WorkingGlyph className="text-sm" /> : documents.length}
               </span>
             </button>
           ) : null}
@@ -507,6 +509,58 @@ function UserBubble({ text, standalone, scope }: { text: string; standalone: str
   );
 }
 
+/** How many documents in progress are listed before the rest are counted. */
+const MAX_LISTED = 5;
+
+/** The documents still being read, each with what is happening to it and how far along it is. */
+function ReadingProgress({ documents }: { documents: DocumentView[] }) {
+  const reading = documents.flatMap((d) => {
+    const version = d.processing ? d.pending : null;
+    return version ? [{ id: d.id, name: d.name, version }] : [];
+  });
+  // The clock counts from the earliest upload still being read, not from when this appeared.
+  const started = reading.map((r) => Date.parse(r.version.createdAt)).filter(Number.isFinite);
+  const since = started.length > 0 ? Math.min(...started) : undefined;
+  const listed = reading.slice(0, MAX_LISTED);
+  return (
+    <>
+      <p className="font-medium">
+        <Working label="Reading your documents" since={since} />
+      </p>
+      {listed.length > 0 ? (
+        <ul className="flex w-full flex-col gap-3">
+          {listed.map(({ id, name, version }) => {
+            const known = version.status === "parsing" && version.pageCount ? version.pageCount : null;
+            const share = known ? Math.min(1, Math.max(version.pagesDone, 1) / known) : null;
+            return (
+              <li key={id} className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate font-medium">{name}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted">{progressText(version)}</span>
+                </div>
+                <div className="h-1 overflow-hidden rounded-pill bg-line" aria-hidden="true">
+                  {share === null ? (
+                    <div className="progress-indeterminate bg-brand-gradient h-full rounded-pill" />
+                  ) : (
+                    <div
+                      className="bg-brand-gradient h-full rounded-pill transition-[width] duration-700 ease-out"
+                      style={{ width: `${Math.round(share * 100)}%` }}
+                    />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {reading.length > listed.length ? (
+        <p className="text-xs text-muted">and {reading.length - listed.length} more</p>
+      ) : null}
+      <p className="text-sm text-muted">You can ask as soon as one is ready; this page updates by itself.</p>
+    </>
+  );
+}
+
 function EmptyState({
   documents,
   error,
@@ -563,12 +617,7 @@ function EmptyState({
       ) : ready.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-cream px-6 py-5">
           {documents.some((d) => d.processing) ? (
-            <>
-              <p className="flex items-center gap-2 font-medium">
-                <Spinner /> Reading your documents
-              </p>
-              <p className="text-sm text-muted">You can ask as soon as one is ready; this page updates by itself.</p>
-            </>
+            <ReadingProgress documents={documents} />
           ) : (
             <>
               <p className="font-medium">None of your documents could be read.</p>
