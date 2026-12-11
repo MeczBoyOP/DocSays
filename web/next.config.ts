@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    // Next.js buffers proxied request bodies and cuts them at 10 MB by default, which
+    // would break uploads (the API allows up to 50 MB). The API enforces the real limit.
+    proxyClientMaxBodySize: "55mb",
+  },
   // The shared package ships TypeScript source.
   transpilePackages: ["@docsays/shared"],
   turbopack: {

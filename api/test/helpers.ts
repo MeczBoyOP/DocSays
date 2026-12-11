@@ -5,7 +5,7 @@ import pg from 'pg';
 import { createApp } from '../src/app.js';
 import type { Config } from '../src/config.js';
 import { closeDb, initDb } from '../src/db/index.js';
-import { createLogger } from '../src/logger.js';
+import { createLogger, type Logger } from '../src/logger.js';
 import { testUrls } from './env.js';
 
 export const WEB_ORIGIN = 'http://localhost:3100';
@@ -26,6 +26,21 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     authRateLimit: { max: 10_000, windowSeconds: 60 },
     chatRateLimit: { max: 10_000, windowSeconds: 60 },
     logLevel: 'silent',
+    upload: {
+      maxBytes: 5 * 1024 * 1024,
+      maxPages: 50,
+      rateLimit: { max: 10_000, windowSeconds: 3600 },
+      concurrentPerUser: 50,
+      concurrentTotal: 100,
+    },
+    // In-process by default for speed; sandbox.test.ts covers the child-process parser.
+    parsing: { isolate: false, timeoutMs: 60_000, memoryMb: 512 },
+    // Tests never call a real model: no key, no vision.
+    ai: { groqApiKey: undefined, chatModel: 'test-chat', fastModel: 'test-fast', visionModel: 'test-vision' },
+    vision: { enabled: false, maxPagesPerDocument: 0, concurrency: 1 },
+    ingestConcurrency: 1,
+    modelCacheDir: undefined,
+    modelDownload: false,
     ...overrides,
   };
 }
@@ -51,10 +66,10 @@ export interface RunningApp {
   close(): Promise<void>;
 }
 
-export async function startApp(overrides: Partial<Config> = {}): Promise<RunningApp> {
+export async function startApp(overrides: Partial<Config> = {}, logger: Logger = createLogger('silent')): Promise<RunningApp> {
   openAppDb();
   const config = testConfig(overrides);
-  const server = createApp({ config, logger: createLogger('silent') }).listen(0, '127.0.0.1');
+  const server = createApp({ config, logger }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
   return {
@@ -84,14 +99,16 @@ export class TestClient {
   async request(
     method: string,
     path: string,
-    options: { json?: unknown; raw?: string; headers?: Record<string, string> } = {},
+    options: { json?: unknown; raw?: string; form?: FormData; headers?: Record<string, string> } = {},
   ): Promise<TestResponse> {
     const headers: Record<string, string> = { ...options.headers };
     if (this.cookies.size > 0) {
       headers.cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
     }
-    let body: string | undefined;
-    if (options.json !== undefined) {
+    let body: string | FormData | undefined;
+    if (options.form !== undefined) {
+      body = options.form;
+    } else if (options.json !== undefined) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(options.json);
     } else if (options.raw !== undefined) {
@@ -117,6 +134,27 @@ export class TestClient {
 
   post(path: string, json?: unknown, headers?: Record<string, string>) {
     return this.request('POST', path, { json, headers });
+  }
+
+  delete(path: string) {
+    return this.request('DELETE', path);
+  }
+
+  /** Multipart upload, as the browser sends it. */
+  upload(file: { name: string; bytes: Buffer | string; type?: string }, fields: Record<string, string> = {}) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    const bytes = typeof file.bytes === 'string' ? Buffer.from(file.bytes, 'utf8') : file.bytes;
+    form.append('file', new Blob([new Uint8Array(bytes)], { type: file.type ?? 'application/octet-stream' }), file.name);
+    return this.request('POST', '/api/documents', { form });
+  }
+
+  /** Raw response bytes, for downloads. */
+  async download(path: string): Promise<{ status: number; bytes: Buffer; headers: Headers }> {
+    const headers: Record<string, string> = {};
+    if (this.cookies.size > 0) headers.cookie = [...this.cookies].map(([n, v]) => `${n}=${v}`).join('; ');
+    const response = await fetch(this.baseUrl + path, { headers });
+    return { status: response.status, bytes: Buffer.from(await response.arrayBuffer()), headers: response.headers };
   }
 
   private store(setCookie: string): void {

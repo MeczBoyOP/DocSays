@@ -230,3 +230,52 @@ export const authDb = {
     return rows[0]?.deleted ?? 0;
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Ingestion queue (ids only, across users)                            */
+/* ------------------------------------------------------------------ */
+
+export interface ClaimedJob {
+  versionId: string;
+  userId: UserId;
+  attempts: number;
+  /** Fencing token: every queue call and every pipeline write must present it. */
+  lease: string;
+}
+
+/**
+ * The background worker has to find work before it knows whose it is. The queue table is
+ * closed to the app role and holds ids only; these narrow SECURITY DEFINER functions are
+ * the whole interface. Everything the worker then reads or writes goes through
+ * withUser(job.userId).
+ */
+export const ingestQueue = {
+  async claim(leaseSeconds: number): Promise<ClaimedJob | null> {
+    const { rows } = await getPool().query<{ version_id: string; user_id: string; attempts: number; lease: string }>(
+      'SELECT version_id, user_id, attempts, lease FROM ingest_claim($1)',
+      [leaseSeconds],
+    );
+    const row = rows[0];
+    return row
+      ? { versionId: row.version_id, userId: toUserId(row.user_id), attempts: row.attempts, lease: row.lease }
+      : null;
+  },
+
+  /** False when the lease is lost (claimed by another worker, re-queued, or deleted). */
+  async extend(job: ClaimedJob, leaseSeconds: number): Promise<boolean> {
+    const { rows } = await getPool().query<{ ok: boolean }>('SELECT ingest_extend($1, $2, $3) AS ok', [
+      job.versionId,
+      job.lease,
+      leaseSeconds,
+    ]);
+    return rows[0]?.ok === true;
+  },
+
+  async complete(job: ClaimedJob): Promise<void> {
+    await getPool().query('SELECT ingest_complete($1, $2)', [job.versionId, job.lease]);
+  },
+
+  async retryLater(job: ClaimedJob, delaySeconds: number): Promise<void> {
+    await getPool().query('SELECT ingest_retry_later($1, $2, $3)', [job.versionId, job.lease, delaySeconds]);
+  },
+};

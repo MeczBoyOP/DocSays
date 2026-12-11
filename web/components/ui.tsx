@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary";
@@ -37,10 +37,16 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   hint?: string;
   error?: string;
+  ref?: Ref<HTMLInputElement>;
 };
 
-/** A labelled input whose hint and error are announced to screen readers. */
-export function Field({ id, label, hint, error, ...rest }: FieldProps) {
+/**
+ * A labelled input. The hint and error are tied to it with aria-describedby and an error
+ * sets aria-invalid, so a screen reader reads them when the input gets focus. The error is
+ * not a live region: a form that shows new errors must move focus to the first invalid
+ * input itself, or nothing is announced.
+ */
+export function Field({ id, label, hint, error, ref, ...rest }: FieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
@@ -51,6 +57,7 @@ export function Field({ id, label, hint, error, ...rest }: FieldProps) {
       </label>
       <input
         {...rest}
+        ref={ref}
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}

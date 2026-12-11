@@ -2,7 +2,8 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig({
   // Named entries keep both bundles directly in dist/, next to their shared chunks.
-  entry: { server: 'src/server.ts', migrate: 'src/db/migrate-cli.ts' },
+  // parse-child runs in its own process (the parsing sandbox) and is found next to server.js.
+  entry: { server: 'src/server.ts', migrate: 'src/db/migrate-cli.ts', 'parse-child': 'src/ingest/parse-child.ts' },
   format: ['esm'],
   platform: 'node',
   target: 'node22',

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/lib/session";
+import { Documents } from "./Documents";
 import { Button, FullPageStatus, Notice, Spinner } from "./ui";
 import { Wordmark } from "./Wordmark";
 
@@ -64,13 +65,7 @@ export function Home() {
       </header>
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
         {logoutError ? <Notice tone="error">{logoutError}</Notice> : null}
-        <section className="rounded-panel bg-cream p-8 sm:p-12">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">You are signed in.</h1>
-          <p className="mt-3 max-w-2xl text-muted">
-            Your account and session are working. Document upload and chat are the next parts to be built and will
-            appear here.
-          </p>
-        </section>
+        <Documents />
       </main>
     </>
   );

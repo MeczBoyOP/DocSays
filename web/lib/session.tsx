@@ -2,7 +2,7 @@
 
 import type { AuthResponse, User } from "@docsays/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, onSessionExpired } from "./api";
 
 type SessionState =
   | { status: "loading"; user: null }
@@ -36,6 +36,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
     return () => controller.abort();
   }, [attempt]);
+
+  // Any later call that gets 401 UNAUTHORIZED means the session expired or was revoked:
+  // forget the user so the signed-in pages send them back to /login. While loading, the
+  // /auth/me call above already handles its own 401.
+  useEffect(
+    () =>
+      onSessionExpired(() =>
+        setSession((current) => (current.status === "signedIn" ? { status: "signedOut", user: null } : current)),
+      ),
+    [],
+  );
 
   const setUser = useCallback((user: User) => setSession({ status: "signedIn", user }), []);
 

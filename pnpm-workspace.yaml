@@ -4,3 +4,7 @@ packages:
   - web
 allowBuilds:
   esbuild: true
+  # Its install script only fetches CUDA files on Linux; the CPU binaries ship in the package.
+  onnxruntime-node: false
+  # Its install script only prints a version notice.
+  protobufjs: false

@@ -55,8 +55,9 @@ Breaking one of these is a bug even if every test passes. Each has a test that p
   WITH CHECK (same)`.
 - `users` and `sessions` are not readable by `docsays_app` at all. Sign-up, login and
   session lookup go through narrow `SECURITY DEFINER` functions (`auth_*`).
-- The connection pool is private to `api/src/db`. The only exports are `withUser` and the
-  `authDb` functions. A test checks that every table in `public` is either RLS-forced
+- The connection pool is private to `api/src/db`. The only exports are `withUser`, the
+  `authDb` functions and `ingestQueue` (claim, extend, complete, retry later: ids only,
+  through `SECURITY DEFINER` functions on a table the app role cannot read). A test checks that every table in `public` is either RLS-forced
   with a policy or closed to the app role, so a new table cannot be forgotten.
 
 ## Stack

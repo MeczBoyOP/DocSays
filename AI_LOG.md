@@ -58,3 +58,52 @@ database's owner is not, so every start after the first would have failed there.
 **Caught by:** the database review lens, from the PostgreSQL ALTER ROLE reference.
 **Fix:** create the role once; afterwards check its attributes and refuse to start if it is
 unsafe, and only update the password (sent as a SCRAM hash, never in plain text).
+
+## 8. Assumed the Next.js 10 MB body limit did not apply (Phase 2)
+**Wrong:** I said the proxy's 10 MB request-body limit only applies when a `proxy.ts` file
+exists, so uploads through the `/api` rewrite would reach the API's 50 MB check. Next.js
+buffers rewritten request bodies too: a 12 MB upload got a plain-text 500 from Next.js
+instead of our error format.
+**Caught by:** uploading a 12 MB and a 52 MB file through port 3100 by hand; the server
+log said "Request body exceeded 10MB".
+**Fix:** `experimental.proxyClientMaxBodySize: "55mb"` in `next.config.ts`, and an upload
+cut off mid-stream now returns our 400 error instead of a 500. Re-tested: 415 for the
+12 MB non-document, 413 for the 52 MB file.
+
+## 9. Lost a table caption from the vision output (Phase 2)
+**Wrong:** the Markdown parser only attached a caption written directly above a table. The
+vision model puts a blank line between them, so the caption of a scanned table ended up
+in a separate text chunk and the table chunks had no caption.
+**Caught by:** reading the chunks of a real scanned PDF after it was processed.
+**Fix:** a short caption-like paragraph directly before a table (blank line allowed) is
+attached to it; a unit test covers the blank-line case.
+
+## 10. Phase 2 review: 32 confirmed defects (Phase 2)
+An independent review (four lenses, each finding checked by a second agent trying to
+refute it) confirmed 32 problems in my Phase 2 code. The ones that mattered most:
+- **Trusted sizes an attacker writes.** The Word zip-bomb guard added up the unpacked sizes
+  declared in the zip; the library inflates the real data regardless. A 153 KB file
+  inflated 150 MB. Fixed by inflating each part with a hard output cap.
+- **Parsed hostile files on the API thread.** A 204 KB PDF whose page content inflates to
+  200 MB stalled the event loop for 1.8 s and used 1 GB. Fixed by the parsing sandbox
+  (DECISIONS D23); a test proves the API thread stays responsive.
+- **Leaked every rejected PDF.** `openPdf` never destroyed pdf.js's loading task when
+  opening failed: 15 rejected 20 MB files kept 329 MB alive. Fixed (the reviewer's probe
+  with the same fix stayed flat at 29 MB), and uploads now open PDFs in the sandbox anyway.
+- **Unfenced leases.** A worker whose lease expired could, after another worker took over,
+  switch in a version with no chunks and delete the old one. Fixed with lease tokens
+  (D24) and a test that stalls a worker, takes its job over, and lets it resume.
+- **Crash loops.** The attempt cap ran only in a catch block, so a file that killed the
+  process was retried forever. Fixed: claims count.
+- **Parsing that lost or scrambled content:** body text classed as headings when a page
+  had small table text, wrapped headings dropped, Word merged cells under the wrong
+  header, table label rows and wrapped cells splitting tables, scanned pages with a stamp
+  not sent to vision. Fixed in the parsers with a regression test each.
+- **Tests that could not fail.** Row-level security on chunks and stored files was only
+  ever tested through a join on documents, so `USING (true)` on them would have passed;
+  the "every table" guard checked only that a policy existed; no test checked logs at
+  all. Fixed with direct per-table tests, pinned policy expressions, and a log-capture
+  test that searches verbose logs for every password, cookie and piece of content.
+**Caught by:** the review workflow, each finding with a reproducing probe.
+**Lesson:** for untrusted input, measure what really happens (inflate, time, memory)
+rather than trusting what the input says about itself.

@@ -13,6 +13,11 @@ export const ERROR_CODES = [
   'NOT_FOUND',
   'EMAIL_TAKEN',
   'PAYLOAD_TOO_LARGE',
+  'UNSUPPORTED_FILE',
+  'UNREADABLE_FILE',
+  'DUPLICATE_DOCUMENT',
+  'NAME_CONFLICT',
+  'CONFLICT',
   'RATE_LIMITED',
   'INTERNAL',
 ] as const;
@@ -23,8 +28,8 @@ export interface ApiErrorBody {
   error: {
     code: ErrorCode;
     message: string;
-    /** Field-level problems for VALIDATION_ERROR; absent otherwise. */
-    details?: FieldIssue[];
+    /** Field-level problems for VALIDATION_ERROR, the existing document for NAME_CONFLICT. */
+    details?: FieldIssue[] | NameConflictDetails;
     requestId: string;
   };
 }
@@ -79,3 +84,88 @@ export interface AuthResponse {
 export interface HealthResponse {
   status: 'ok';
 }
+
+/* ------------------------------------------------------------------ */
+/* Documents                                                           */
+/* ------------------------------------------------------------------ */
+
+export const FILE_TYPES = ['pdf', 'docx', 'txt', 'md'] as const;
+export type FileType = (typeof FILE_TYPES)[number];
+
+/**
+ * queued -> parsing -> indexing -> ready. `failed` carries a reason and can be retried.
+ * `superseded` is an older version replaced by a newer one; its content is deleted.
+ */
+export const VERSION_STATUSES = ['queued', 'parsing', 'indexing', 'ready', 'failed', 'superseded'] as const;
+export type VersionStatus = (typeof VERSION_STATUSES)[number];
+
+export interface DocumentVersionView {
+  id: string;
+  versionNumber: number;
+  status: VersionStatus;
+  /** Why processing failed, in words a user can act on. Only when status is failed. */
+  error: string | null;
+  fileName: string;
+  fileType: FileType;
+  byteSize: number;
+  pageCount: number | null;
+  pagesDone: number;
+  chunkCount: number;
+  /** Pages read by the vision model (scans and table-heavy pages). */
+  visionPages: number;
+  summary: string | null;
+  suggestedQuestions: string[];
+  createdAt: string;
+  readyAt: string | null;
+}
+
+export interface DocumentView {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  /** The version answers come from. Null until the first version is ready. */
+  current: DocumentVersionView | null;
+  /** The newest version that is not current yet: still processing, or failed. */
+  pending: DocumentVersionView | null;
+  /** True while any version of this document is queued or being processed. */
+  processing: boolean;
+}
+
+export interface DocumentListResponse {
+  documents: DocumentView[];
+}
+
+export interface DocumentDetailResponse {
+  document: DocumentView;
+  versions: DocumentVersionView[];
+}
+
+export interface UploadResponse {
+  document: DocumentView;
+  version: DocumentVersionView;
+}
+
+/** Sent with NAME_CONFLICT: a document with this name exists; ask what to do. */
+export interface NameConflictDetails {
+  documentId: string;
+  name: string;
+  currentVersionNumber: number | null;
+}
+
+/**
+ * Multipart fields sent with the file.
+ * - auto: if a document with the same name exists, answer NAME_CONFLICT so the user can choose.
+ * - new_version: add the file as a new version of `documentId`.
+ * - separate: always create a new document.
+ */
+export const uploadFieldsSchema = z
+  .strictObject({
+    mode: z.enum(['auto', 'new_version', 'separate']).default('auto'),
+    documentId: z.uuid('Invalid document id').optional(),
+  })
+  .refine((value) => value.mode !== 'new_version' || value.documentId !== undefined, {
+    message: 'documentId is required for a new version',
+    path: ['documentId'],
+  });
+export type UploadFields = z.infer<typeof uploadFieldsSchema>;

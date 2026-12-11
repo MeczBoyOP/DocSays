@@ -3,9 +3,10 @@
  * role sees nothing; with a user set, it sees only that user's rows.
  */
 import { randomUUID } from 'node:crypto';
-import type pg from 'pg';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertSafeDbRole, toUserId, withUser, type UserDb, type UserId } from '../src/db/index.js';
+import { assertSafeDbRole, closeDb, initDb, toUserId, withUser, type UserDb, type UserId } from '../src/db/index.js';
+import { testUrls } from './env.js';
 import { closeAppDb, openAppDb, ownerClient, rawAppClient } from './helpers.js';
 
 let owner: pg.Client;
@@ -69,6 +70,53 @@ describe('the API database role', () => {
       owned: 0,
     });
     await expect(assertSafeDbRole()).resolves.toBeUndefined();
+  });
+
+  it('makes the API refuse to start on an unsafe role', async () => {
+    // A superuser (the owner connection), and an ordinary login role that owns a table
+    // or has BYPASSRLS: each must be refused.
+    const probe = `docsays_probe_${randomUUID().slice(0, 8)}`;
+    const password = randomUUID();
+    const urlFor = (user: string, pass: string) => {
+      const url = new URL(testUrls().ownerUrl);
+      url.username = user;
+      url.password = pass;
+      return url.toString();
+    };
+    await owner.query(`CREATE ROLE ${probe} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'`);
+    await owner.query(`GRANT USAGE, CREATE ON SCHEMA public TO ${probe}`);
+    const probeClient = new pg.Client({ connectionString: urlFor(probe, password) });
+    await probeClient.connect();
+    await probeClient.query(`CREATE TABLE ${probe}_owned (id int)`);
+    await probeClient.end();
+    const cases: [string, string, string][] = [
+      ['superuser', testUrls().ownerUrl, 'superuser'],
+      ['table owner', urlFor(probe, password), 'owns 1 table'],
+    ];
+    await closeAppDb();
+    try {
+      for (const [label, url, reason] of cases) {
+        initDb(url);
+        try {
+          await expect(assertSafeDbRole(), label).rejects.toThrow(reason);
+        } finally {
+          await closeDb();
+        }
+      }
+      await owner.query(`DROP TABLE ${probe}_owned`);
+      await owner.query(`ALTER ROLE ${probe} BYPASSRLS`);
+      initDb(urlFor(probe, password));
+      try {
+        await expect(assertSafeDbRole()).rejects.toThrow('BYPASSRLS');
+      } finally {
+        await closeDb();
+      }
+    } finally {
+      openAppDb();
+      await owner.query(`DROP TABLE IF EXISTS ${probe}_owned`);
+      await owner.query(`REVOKE ALL ON SCHEMA public FROM ${probe}`);
+      await owner.query(`DROP ROLE ${probe}`);
+    }
   });
 
   it('cannot read or write accounts and sessions directly', async () => {
@@ -167,6 +215,83 @@ describe('a query for one user', () => {
     await expect(
       asUser(bob, async () => app.query('UPDATE documents SET user_id = $1 WHERE id = $2', [alice, bobDoc])),
     ).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('every table derived from a document, on its own', () => {
+  // Each table is checked directly, with no join through documents: a permissive policy
+  // on any one of them must fail here even though the documents policy would hide it
+  // from queries that join.
+  let aliceVersion: string;
+
+  beforeAll(async () => {
+    const v = await owner.query(
+      `INSERT INTO document_versions (user_id, document_id, version_number, status, file_name, file_type, byte_size, content_sha256)
+       VALUES ($1, $2, 1, 'ready', 'alice.pdf', 'pdf', 3, $3) RETURNING id`,
+      [alice, aliceDoc, Buffer.alloc(32, 7)],
+    );
+    aliceVersion = v.rows[0].id;
+    await owner.query('INSERT INTO version_files (version_id, user_id, bytes) VALUES ($1, $2, $3)', [
+      aliceVersion,
+      alice,
+      Buffer.from('pdf'),
+    ]);
+    await owner.query(
+      `INSERT INTO chunks (user_id, document_id, version_id, ordinal, kind, source, content, embedding)
+       VALUES ($1, $2, $3, 0, 'text', 'file', 'Alice private text', array_fill(0.1, ARRAY[768])::vector)`,
+      [alice, aliceDoc, aliceVersion],
+    );
+  });
+
+  const tables = () =>
+    [
+      ['documents', 'id', aliceDoc],
+      ['document_versions', 'id', aliceVersion],
+      ['version_files', 'version_id', aliceVersion],
+      ['chunks', 'version_id', aliceVersion],
+    ] as const;
+
+  it("are invisible and untouchable to another user, and to no user", async () => {
+    for (const actor of [bob, null]) {
+      const run = <T>(fn: () => Promise<T>) => (actor ? asUser(actor, fn) : fn());
+      for (const [table, key, id] of tables()) {
+        const label = `${table} as ${actor ? 'bob' : 'no user'}`;
+        await run(async () => {
+          // No id filter: everything of Alice's that this table would show.
+          expect((await app.query(`SELECT * FROM ${table} WHERE user_id = $1`, [alice])).rows, label).toEqual([]);
+          expect((await app.query(`SELECT * FROM ${table} WHERE ${key} = $1`, [id])).rows, label).toEqual([]);
+          expect((await app.query(`UPDATE ${table} SET user_id = user_id WHERE ${key} = $1`, [id])).rowCount, label).toBe(0);
+          expect((await app.query(`DELETE FROM ${table} WHERE ${key} = $1`, [id])).rowCount, label).toBe(0);
+        });
+      }
+    }
+    // Everything is still there.
+    for (const [table, key, id] of tables()) {
+      expect((await owner.query(`SELECT 1 FROM ${table} WHERE ${key} = $1`, [id])).rowCount, table).toBeGreaterThan(0);
+    }
+  });
+
+  it("cannot be written for another user", async () => {
+    await expect(
+      asUser(bob, () =>
+        app.query(
+          `INSERT INTO chunks (user_id, document_id, version_id, ordinal, kind, source, content, embedding)
+           VALUES ($1, $2, $3, 9, 'text', 'file', 'planted', array_fill(0.1, ARRAY[768])::vector)`,
+          [alice, aliceDoc, aliceVersion],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      asUser(bob, () => app.query('INSERT INTO version_files (version_id, user_id, bytes) VALUES ($1, $2, $3)', [aliceVersion, alice, Buffer.from('x')])),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('are visible to their owner', async () => {
+    await asUser(alice, async () => {
+      for (const [table, key, id] of tables()) {
+        expect((await app.query(`SELECT 1 FROM ${table} WHERE ${key} = $1`, [id])).rowCount, table).toBe(1);
+      }
+    });
   });
 });
 
@@ -284,19 +409,82 @@ describe('every table', () => {
 
     const reachable = rows.filter((table) => table.app_can_access).map((table) => table.table_name);
     expect(reachable).toContain('documents');
-    for (const closed of ['users', 'sessions', 'schema_migrations']) expect(reachable).not.toContain(closed);
+    for (const closed of ['users', 'sessions', 'schema_migrations', 'ingest_jobs']) expect(reachable).not.toContain(closed);
+    for (const open of ['document_versions', 'version_files', 'chunks']) expect(reachable).toContain(open);
   });
 
-  it('exposes account functions to the API role only, with a pinned search_path', async () => {
-    const { rows } = await owner.query<{ name: string; definer: boolean; config: string[] | null; public_exec: boolean }>(
-      `SELECT p.proname AS name, p.prosecdef AS definer, p.proconfig AS config,
+  it('allows exactly one policy per reachable table, and that policy is the owner check', async () => {
+    // Policies are OR-ed together, so an extra permissive one, or a different expression,
+    // or a policy for another role, would quietly widen access. Pin all of it.
+    const { rows } = await owner.query<{
+      table_name: string;
+      policy: string;
+      cmd: string;
+      permissive: boolean;
+      roles: string[];
+      qual: string | null;
+      check: string | null;
+    }>(
+      `SELECT c.relname AS table_name, p.polname AS policy, p.polcmd::text AS cmd, p.polpermissive AS permissive,
+              ARRAY(SELECT rolname FROM pg_roles r WHERE r.oid = ANY (p.polroles) ORDER BY rolname)::text[] AS roles,
+              pg_get_expr(p.polqual, p.polrelid) AS qual,
+              pg_get_expr(p.polwithcheck, p.polrelid) AS check
+         FROM pg_policy p
+         JOIN pg_class c ON c.oid = p.polrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND (has_table_privilege('docsays_app', c.oid, 'SELECT')
+               OR has_table_privilege('docsays_app', c.oid, 'INSERT')
+               OR has_table_privilege('docsays_app', c.oid, 'UPDATE')
+               OR has_table_privilege('docsays_app', c.oid, 'DELETE'))
+        ORDER BY c.relname`,
+    );
+    const tables = rows.map((row) => row.table_name);
+    expect(new Set(tables).size, 'one policy per table').toBe(tables.length);
+    expect(tables).toEqual(expect.arrayContaining(['documents', 'document_versions', 'version_files', 'chunks']));
+    const ownerCheck = /^\(user_id = \( SELECT app_user_id\(\) AS app_user_id\)\)$/;
+    for (const row of rows) {
+      expect({ table: row.table_name, cmd: row.cmd, permissive: row.permissive, roles: row.roles }).toEqual({
+        table: row.table_name,
+        cmd: '*',
+        permissive: true,
+        roles: ['docsays_app'],
+      });
+      expect(row.qual, row.table_name).toMatch(ownerCheck);
+      expect(row.check, row.table_name).toMatch(ownerCheck);
+    }
+  });
+
+  it('grants the API role nothing that row-level security does not cover', async () => {
+    // TRUNCATE ignores row-level security; REFERENCES and TRIGGER are not needed either.
+    // Views and materialized views would run with their owner's rights.
+    const { rows } = await owner.query<{ name: string; kind: string; privilege: string }>(
+      `SELECT c.relname AS name, c.relkind::text AS kind, priv AS privilege
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS priv
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND has_table_privilege('docsays_app', c.oid, priv)
+          AND (priv IN ('TRUNCATE', 'REFERENCES', 'TRIGGER') OR c.relkind IN ('v', 'm', 'f'))`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('runs every privileged function with a pinned search_path, never callable by PUBLIC', async () => {
+    // SECURITY DEFINER functions run as the owner. Each must pin search_path (so a
+    // planted object cannot hijack it) and must not be executable by everyone.
+    const { rows } = await owner.query<{ name: string; config: string[] | null; public_exec: boolean }>(
+      `SELECT p.proname AS name, p.proconfig AS config,
               has_function_privilege('public', p.oid, 'EXECUTE') AS public_exec
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname = 'public' AND p.proname LIKE 'auth\\_%'`,
+        WHERE n.nspname = 'public' AND p.prosecdef`,
     );
-    expect(rows.length).toBe(6);
+    const names = rows.map((fn) => fn.name).sort();
+    expect(names.filter((name) => name.startsWith('auth_'))).toHaveLength(6);
+    expect(names).toEqual(
+      expect.arrayContaining(['ingest_claim', 'ingest_complete', 'ingest_enqueue_trigger', 'ingest_extend', 'ingest_hold']),
+    );
     for (const fn of rows) {
-      expect(fn.definer, fn.name).toBe(true);
       expect(fn.public_exec, fn.name).toBe(false);
       expect(fn.config?.some((setting) => setting.startsWith('search_path=')), fn.name).toBe(true);
     }

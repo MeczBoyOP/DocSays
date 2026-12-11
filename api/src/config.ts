@@ -38,6 +38,24 @@ const envSchema = z.object({
   CHAT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30),
   CHAT_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).max(86_400).default(60),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(200).default(50),
+  UPLOAD_MAX_PAGES: z.coerce.number().int().min(1).max(10_000).default(1000),
+  UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(60),
+  UPLOAD_CONCURRENT_PER_USER: z.coerce.number().int().min(1).max(20).default(2),
+  UPLOAD_CONCURRENT_TOTAL: z.coerce.number().int().min(1).max(100).default(6),
+  PARSE_ISOLATION: flag.default(true),
+  PARSE_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(3600).default(120),
+  PARSE_MEMORY_MB: z.coerce.number().int().min(128).max(16_384).default(1024),
+  GROQ_API_KEY: z.string().min(1).optional(),
+  GROQ_CHAT_MODEL: z.string().min(1).default('openai/gpt-oss-120b'),
+  GROQ_FAST_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
+  GROQ_VISION_MODEL: z.string().min(1).default('qwen/qwen3.8-27b'),
+  VISION_ENABLED: flag.default(true),
+  VISION_MAX_PAGES_PER_DOCUMENT: z.coerce.number().int().min(0).max(1000).default(10),
+  VISION_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  MODEL_CACHE_DIR: z.string().min(1).optional(),
+  MODEL_DOWNLOAD: flag.default(true),
 });
 
 export interface RateLimitConfig {
@@ -61,6 +79,36 @@ export interface Config {
   authRateLimit: RateLimitConfig;
   chatRateLimit: RateLimitConfig;
   logLevel: string;
+  upload: {
+    maxBytes: number;
+    maxPages: number;
+    rateLimit: RateLimitConfig;
+    /** Uploads being received at once (each is held in memory until it is stored). */
+    concurrentPerUser: number;
+    concurrentTotal: number;
+  };
+  /** Untrusted files are parsed in a child process with a time and memory limit. */
+  parsing: {
+    isolate: boolean;
+    timeoutMs: number;
+    memoryMb: number;
+  };
+  ai: {
+    /** Free-plan Groq key. Without it the app still works; model features are skipped. */
+    groqApiKey: string | undefined;
+    chatModel: string;
+    fastModel: string;
+    visionModel: string;
+  };
+  vision: {
+    enabled: boolean;
+    maxPagesPerDocument: number;
+    concurrency: number;
+  };
+  ingestConcurrency: number;
+  /** Where local models are cached; undefined means the repo's .cache/models. */
+  modelCacheDir: string | undefined;
+  modelDownload: boolean;
 }
 
 function parseOrigins(raw: string): string[] {
@@ -108,5 +156,31 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     authRateLimit: { max: e.AUTH_RATE_LIMIT_MAX, windowSeconds: e.AUTH_RATE_LIMIT_WINDOW_SECONDS },
     chatRateLimit: { max: e.CHAT_RATE_LIMIT_MAX, windowSeconds: e.CHAT_RATE_LIMIT_WINDOW_SECONDS },
     logLevel: e.LOG_LEVEL,
+    upload: {
+      maxBytes: e.UPLOAD_MAX_MB * 1024 * 1024,
+      maxPages: e.UPLOAD_MAX_PAGES,
+      rateLimit: { max: e.UPLOAD_RATE_LIMIT_MAX, windowSeconds: 3600 },
+      concurrentPerUser: e.UPLOAD_CONCURRENT_PER_USER,
+      concurrentTotal: e.UPLOAD_CONCURRENT_TOTAL,
+    },
+    parsing: {
+      isolate: e.PARSE_ISOLATION,
+      timeoutMs: e.PARSE_TIMEOUT_SECONDS * 1000,
+      memoryMb: e.PARSE_MEMORY_MB,
+    },
+    ai: {
+      groqApiKey: e.GROQ_API_KEY,
+      chatModel: e.GROQ_CHAT_MODEL,
+      fastModel: e.GROQ_FAST_MODEL,
+      visionModel: e.GROQ_VISION_MODEL,
+    },
+    vision: {
+      enabled: e.VISION_ENABLED && e.GROQ_API_KEY !== undefined,
+      maxPagesPerDocument: e.VISION_MAX_PAGES_PER_DOCUMENT,
+      concurrency: e.VISION_CONCURRENCY,
+    },
+    ingestConcurrency: e.INGEST_CONCURRENCY,
+    modelCacheDir: e.MODEL_CACHE_DIR,
+    modelDownload: e.MODEL_DOWNLOAD,
   };
 }

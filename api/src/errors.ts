@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
-import type { ApiErrorBody, ErrorCode, FieldIssue } from '@docsays/shared';
+import type { ApiErrorBody, ErrorCode, FieldIssue, NameConflictDetails } from '@docsays/shared';
 import { z } from 'zod';
 import type { Logger } from './logger.js';
 
@@ -9,7 +9,7 @@ export class AppError extends Error {
     readonly status: number,
     readonly code: ErrorCode,
     message: string,
-    readonly details?: FieldIssue[],
+    readonly details?: FieldIssue[] | NameConflictDetails,
   ) {
     super(message);
     this.name = 'AppError';
@@ -26,6 +26,26 @@ export const errors = {
   rateLimited: () => new AppError(429, 'RATE_LIMITED', 'Too many requests. Wait a moment and try again.'),
   validation: (details: FieldIssue[]) =>
     new AppError(400, 'VALIDATION_ERROR', 'Some of the information sent is not valid.', details),
+  unsupportedFile: () =>
+    new AppError(
+      415,
+      'UNSUPPORTED_FILE',
+      'This file type is not supported. Upload a PDF, Word (.docx), text (.txt) or Markdown (.md) file.',
+    ),
+  /** The file is the right type but cannot be read; the message says why. */
+  unreadableFile: (message: string) => new AppError(422, 'UNREADABLE_FILE', message),
+  fileTooLarge: (maxBytes: number) =>
+    new AppError(413, 'PAYLOAD_TOO_LARGE', `This file is larger than the ${Math.round(maxBytes / 1024 / 1024)} MB limit.`),
+  duplicate: (name: string) =>
+    new AppError(409, 'DUPLICATE_DOCUMENT', `You already uploaded this exact file as "${name}".`),
+  nameConflict: (details: NameConflictDetails) =>
+    new AppError(
+      409,
+      'NAME_CONFLICT',
+      `You already have a document called "${details.name}". Upload this as a new version of it, or as a separate document?`,
+      details,
+    ),
+  conflict: (message: string) => new AppError(409, 'CONFLICT', message),
 };
 
 export function zodIssues(error: z.ZodError): FieldIssue[] {
@@ -114,8 +134,19 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
   };
 }
 
-/** Error details for logs only. Never sent to the client. */
-function describe(err: unknown): { name: string; message: string; stack?: string } {
-  if (err instanceof Error) return { name: err.name, message: err.message, stack: err.stack };
-  return { name: 'NonError', message: String(err) };
+/**
+ * Error details for logs only, never sent to the client. The message itself is left out:
+ * library and database messages can echo request values (a quoted input, a key), and
+ * logs must never carry content (CLAUDE.md invariant 7). The type, the database error
+ * code and the stack frames are enough to find the failing line.
+ */
+function describe(err: unknown): { name: string; code?: string; frames?: string } {
+  if (!(err instanceof Error)) return { name: 'NonError' };
+  const code = (err as { code?: unknown }).code;
+  const frames = err.stack
+    ?.split('\n')
+    .filter((line) => line.trimStart().startsWith('at '))
+    .slice(0, 8)
+    .join('\n');
+  return { name: err.name, ...(typeof code === 'string' ? { code } : {}), ...(frames ? { frames } : {}) };
 }

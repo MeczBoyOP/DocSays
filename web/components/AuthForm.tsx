@@ -8,7 +8,7 @@ import {
 } from "@docsays/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Button, Field, FullPageStatus, Notice, Spinner } from "./ui";
@@ -64,11 +64,31 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const focusFirstInvalid = useRef(false);
 
   // Someone already signed in has no business on this page.
   useEffect(() => {
     if (session.status === "signedIn") router.replace("/");
   }, [session.status, router]);
+
+  // After a submit that found field errors, move focus to the first invalid input once the
+  // errors are rendered, so the screen reader reads it with its aria-describedby error.
+  // If it already has focus, blur it first: focusing it again would announce nothing.
+  useEffect(() => {
+    if (!focusFirstInvalid.current) return;
+    focusFirstInvalid.current = false;
+    const target = fieldErrors.email ? emailInput.current : fieldErrors.password ? passwordInput.current : null;
+    if (!target) return;
+    if (document.activeElement === target) target.blur();
+    target.focus();
+  }, [fieldErrors]);
+
+  function showFieldErrors(errors: FieldErrors) {
+    focusFirstInvalid.current = true;
+    setFieldErrors(errors);
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,7 +98,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const schema = mode === "signup" ? signupInputSchema : loginInputSchema;
     const parsed = schema.safeParse({ email, password });
     if (!parsed.success) {
-      setFieldErrors(
+      showFieldErrors(
         fieldErrorsFrom(parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }))),
       );
       return;
@@ -92,10 +112,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
     } catch (error) {
       if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
         const mapped = fieldErrorsFrom(error.details);
-        setFieldErrors(mapped);
+        showFieldErrors(mapped);
         if (!mapped.email && !mapped.password) setFormError(error.message);
       } else if (error instanceof ApiError && error.code === "EMAIL_TAKEN") {
-        setFieldErrors({ email: "An account with this email already exists. Log in instead." });
+        showFieldErrors({ email: "An account with this email already exists. Log in instead." });
       } else if (error instanceof ApiError) {
         setFormError(error.message);
       } else {
@@ -141,6 +161,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
             {formError ? <Notice tone="error">{formError}</Notice> : null}
             <Field
+              ref={emailInput}
               id="email"
               label="Email"
               type="email"
@@ -153,6 +174,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               error={fieldErrors.email}
             />
             <Field
+              ref={passwordInput}
               id="password"
               label="Password"
               type="password"
