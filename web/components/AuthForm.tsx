@@ -118,7 +118,9 @@ export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
     try {
       const { user } = await api<AuthResponse>(copy.endpoint, { method: "POST", json: parsed.data });
       setUser(user);
-      router.replace("/ask");
+      // A new account has nothing to ask about yet: uploading comes first. (The chat sends
+      // a returning user with no documents to the upload page too.)
+      router.replace(mode === "signup" ? "/documents" : "/ask");
     } catch (error) {
       if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
         const mapped = fieldErrorsFrom(error.details);

@@ -2,13 +2,14 @@
 
 import type { DocumentListResponse, DocumentVersionView, DocumentView, NameConflictDetails } from "@docsays/shared";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { ACCEPTED_EXTENSIONS, precheck, uploadFile, type UploadMode } from "@/lib/upload";
 import { Dialog } from "./Dialog";
 import { Button, Notice, Spinner } from "./ui";
 
-const IN_PROGRESS = new Set(["queued", "parsing", "indexing"]);
+export const IN_PROGRESS = new Set(["queued", "parsing", "indexing"]);
 const POLL_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
 /** How long a new conflict prompt ignores its answer buttons, so a double click meant for
@@ -37,9 +38,9 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-const TYPE_LABEL: Record<DocumentVersionView["fileType"], string> = { pdf: "PDF", docx: "Word", txt: "Text", md: "Markdown" };
+export const TYPE_LABEL: Record<DocumentVersionView["fileType"], string> = { pdf: "PDF", docx: "Word", txt: "Text", md: "Markdown" };
 
-function progressText(version: DocumentVersionView): string {
+export function progressText(version: DocumentVersionView): string {
   switch (version.status) {
     case "queued":
       return "Waiting to be processed";
@@ -55,6 +56,7 @@ function progressText(version: DocumentVersionView): string {
 }
 
 export function Documents() {
+  const router = useRouter();
   const [documents, setDocuments] = useState<DocumentView[] | null>(null);
   // The last refresh failed. Before the first good load this replaces the list; after it,
   // the last good list stays and this is shown as a small notice while polling retries.
@@ -115,39 +117,50 @@ export function Documents() {
   }, [processing, documents, failures, refresh]);
 
   const send = useCallback(
-    async (file: File, target: UploadMode) => {
+    /** Resolves true once the file is stored and queued for reading. */
+    async (file: File, target: UploadMode): Promise<boolean> => {
       const key = `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`;
       const problem = precheck(file);
       setUploads((items) => [...items, { key, file, progress: 0, error: problem }]);
-      if (problem) return;
+      if (problem) return false;
       try {
         await uploadFile(file, target, (progress) =>
           setUploads((items) => items.map((item) => (item.key === key ? { ...item, progress } : item))),
         );
         setUploads((items) => items.filter((item) => item.key !== key));
         await refresh();
+        return true;
       } catch (error) {
         if (error instanceof ApiError && error.code === "NAME_CONFLICT" && error.conflict) {
           const details = error.conflict;
           setUploads((items) => items.filter((item) => item.key !== key));
           setConflicts((queue) => [...queue, { key, file, details }]);
-          return;
+          return false;
         }
         const message = error instanceof ApiError ? error.message : "The upload failed. Try again.";
         setUploads((items) => items.map((item) => (item.key === key ? { ...item, error: message } : item)));
+        return false;
       }
     },
     [refresh],
   );
 
-  function sendAll(files: FileList | File[]) {
-    for (const file of Array.from(files)) void send(file, { mode: "auto" });
+  /**
+   * Uploads every file at once. A first upload (no documents before it) is the start of the
+   * flow: once all its files are in, the chat opens, and they are read in the background
+   * while it does. If any file failed, the page stays so the reason can be read.
+   */
+  async function sendAll(files: FileList | File[]) {
+    const list = Array.from(files);
+    const first = documents !== null && documents.length === 0 && uploads.length === 0;
+    const results = await Promise.all(list.map((file) => send(file, { mode: "auto" })));
+    if (first && list.length > 0 && results.every(Boolean)) router.push("/ask");
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragging(false);
-    if (event.dataTransfer.files.length > 0) sendAll(event.dataTransfer.files);
+    if (event.dataTransfer.files.length > 0) void sendAll(event.dataTransfer.files);
   }
 
   /** Answers the conflict at the head of the queue; the next one (if any) is shown after. */
@@ -204,11 +217,12 @@ export function Documents() {
       <section aria-labelledby="upload-heading" className="flex flex-col gap-4">
         <div>
           <h1 id="upload-heading" className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-            Your documents
+            {documents?.length === 0 ? "Start with your documents" : "Your documents"}
           </h1>
           <p className="mt-2 max-w-2xl text-muted">
-            Upload PDF, Word, text or Markdown files up to 50 MB. Only you can see them. Each file is read and indexed
-            in the background; you can keep working meanwhile.
+            {documents?.length === 0
+              ? "Upload one or more files: PDF, Word, text or Markdown, up to 50 MB each. Only you can see them. As soon as they are in, the chat opens and they are read in the background."
+              : "Upload PDF, Word, text or Markdown files up to 50 MB. Only you can see them. Each file is read and indexed in the background; you can keep working meanwhile."}
           </p>
         </div>
 
@@ -235,7 +249,7 @@ export function Documents() {
             tabIndex={-1}
             aria-hidden="true"
             onChange={(event) => {
-              if (event.target.files) sendAll(event.target.files);
+              if (event.target.files) void sendAll(Array.from(event.target.files));
               event.target.value = "";
             }}
           />
@@ -310,14 +324,13 @@ export function Documents() {
           </p>
         ) : (
           <>
-          {documents.some((d) => d.current) ? (
-            <p className="text-sm text-muted">
-              Ready to ask?{" "}
-              <Link href="/ask" className="font-semibold text-brand underline-offset-4 hover:underline">
-                Ask a question
-              </Link>
-            </p>
-          ) : null}
+          <p className="text-sm text-muted">
+            Ready to ask?{" "}
+            <Link href="/ask" className="font-semibold text-brand underline-offset-4 hover:underline">
+              Go to the chat
+            </Link>
+            {documents.some((d) => d.current) ? null : " (you can ask once a document is ready)"}
+          </p>
           <ul className="grid gap-4 md:grid-cols-2">
             {documents.map((document) => (
               <li key={document.id}>
@@ -424,7 +437,7 @@ function ConflictPrompt({ conflict, onAnswer }: { conflict: Conflict; onAnswer: 
   );
 }
 
-function StatusBadge({ version }: { version: DocumentVersionView }) {
+export function StatusBadge({ version }: { version: DocumentVersionView }) {
   const look =
     version.status === "ready"
       ? "bg-success/10 text-success"

@@ -9,6 +9,7 @@ import {
   type MessageView,
 } from "@docsays/shared";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { askQuestion } from "@/lib/chat";
@@ -17,15 +18,22 @@ import { AssistantAnswer, PendingAnswerView, type PendingAnswer, type SelectedCi
 import { useChats } from "./ChatsContext";
 import { CitationPanel } from "./CitationPanel";
 import { Composer } from "./Composer";
+import { DocumentsPanel, type PanelSide } from "./DocumentsPanel";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SUGGESTIONS = 4;
+const POLL_MS = 2500;
+const SIDE_KEY = "docsays-documents-side";
 
-/** The chat named in the address bar (/ask?chat=<id>), and a question passed with ?ask=. */
-function readUrl(): { chat: string | null; ask: string | null } {
-  const params = new URLSearchParams(window.location.search);
+/** The chat named in the address (/ask?chat=<id>), and a question passed with ?ask=. */
+function fromParams(params: Pick<URLSearchParams, "get">): { chat: string | null; ask: string | null } {
   const chat = params.get("chat");
   return { chat: chat && UUID.test(chat) ? chat.toLowerCase() : null, ask: params.get("ask") };
+}
+
+/** The same, from the address bar itself (for back and forward). */
+function readUrl() {
+  return fromParams(new URLSearchParams(window.location.search));
 }
 
 function chatUrl(id: string | null): string {
@@ -50,11 +58,15 @@ function suggestionsFrom(documents: DocumentView[], scope: string[]): string[] {
 type ChatState = "idle" | "loading" | "error" | "missing";
 
 /**
- * Rendered only in the browser, after the session is known (see AppShell), so reading the
- * address bar during the first render is safe.
+ * Rendered only in the browser, after the session is known (see AppShell). The chat to open
+ * comes from the router's search params on the first render, and from the address bar after
+ * that (the page itself pushes ?chat= as chats change).
  */
 export function ChatWorkspace() {
-  const [initial] = useState(readUrl);
+  // From the router, not window.location: arriving from another page (a chat picked in the
+  // sidebar while on Documents, say), the address bar is updated only after this first render.
+  const searchParams = useSearchParams();
+  const [initial] = useState(() => fromParams(searchParams));
   const [chatId, setChatId] = useState<string | null>(initial.chat);
   const [chatState, setChatState] = useState<ChatState>(initial.chat ? "loading" : "idle");
   const [reloadKey, setReloadKey] = useState(0);
@@ -67,6 +79,11 @@ export function ChatWorkspace() {
   const [draft, setDraft] = useState(() => (initial.ask ?? "").slice(0, QUESTION_MAX_LENGTH));
   const [scope, setScope] = useState<string[]>([]);
   const [selected, setSelected] = useState<SelectedCitation | null>(null);
+  const [docsOpen, setDocsOpen] = useState(false);
+  const [docsSide, setDocsSide] = useState<PanelSide>(() =>
+    window.localStorage.getItem(SIDE_KEY) === "left" ? "left" : "right",
+  );
+  const router = useRouter();
   const { add: addChat, refresh: refreshChats, setActiveId, register } = useChats();
   const [announcement, setAnnouncement] = useState("");
 
@@ -104,6 +121,42 @@ export function ChatWorkspace() {
   useEffect(() => {
     void refreshDocuments();
   }, [refreshDocuments]);
+
+  // Uploading comes first: with no documents there is nothing to ask, so a new chat sends
+  // the user to the upload page (an old chat can still be read).
+  const noDocuments = documents !== null && documents.length === 0;
+  useEffect(() => {
+    if (noDocuments && chatId === null) router.replace("/documents");
+  }, [noDocuments, chatId, router]);
+
+  // While a document is still being read, keep its status (and whether the chat can be
+  // used yet) up to date.
+  const processing = documents?.some((d) => d.processing) ?? false;
+  useEffect(() => {
+    if (!processing) return;
+    const timer = setTimeout(() => void refreshDocuments(), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [processing, documents, refreshDocuments]);
+
+  // One side panel at a time: a source and the documents never squeeze the chat together.
+  const selectCitation = useCallback((citation: SelectedCitation | null) => {
+    setSelected(citation);
+    if (citation) setDocsOpen(false);
+  }, []);
+  const openDocuments = () => {
+    setSelected(null);
+    setDocsOpen(true);
+  };
+  const closeDocuments = useCallback(() => setDocsOpen(false), []);
+  function swapSides() {
+    const next = docsSide === "right" ? "left" : "right";
+    setDocsSide(next);
+    try {
+      window.localStorage.setItem(SIDE_KEY, next);
+    } catch {
+      // Private mode: the choice lasts for this page only.
+    }
+  }
 
   // Load the open chat's messages.
   useEffect(() => {
@@ -313,6 +366,7 @@ export function ChatWorkspace() {
         documents={documents}
         error={documentsError}
         onRetry={() => void refreshDocuments()}
+        onShowDocuments={openDocuments}
         suggestions={documents ? suggestionsFrom(documents, scope) : []}
         onAsk={(question) => void ask(question)}
       />
@@ -339,7 +393,7 @@ export function ChatWorkspace() {
                 message={message}
                 question={previous?.role === "user" ? previous.content : null}
                 selectedKey={selected?.key ?? null}
-                onSelect={setSelected}
+                onSelect={selectCitation}
                 onAskAgain={(question) => void ask(question)}
                 busy={busy}
               />
@@ -352,7 +406,7 @@ export function ChatWorkspace() {
               <UserBubble text={pending.question} standalone={null} scope={scope.map(documentName)} />
             </li>
             <li>
-              <PendingAnswerView pending={pending} selectedKey={selected?.key ?? null} onSelect={setSelected} />
+              <PendingAnswerView pending={pending} selectedKey={selected?.key ?? null} onSelect={selectCitation} />
             </li>
           </>
         ) : null}
@@ -370,12 +424,33 @@ export function ChatWorkspace() {
         {/* Only the conversation scrolls; the composer stays docked below it. Its last
             1.5rem fades out, so text slides under the glow rather than being cut off. */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-20 sm:px-6 md:pt-6">
             {body}
             <div ref={endRef} />
           </div>
         </div>
         <div className="relative shrink-0 pb-3 md:pb-4">
+          {/* Floats just above the question box, at the right edge of the chat. */}
+          {documents && documents.length > 0 && !docsOpen ? (
+            <button
+              type="button"
+              onClick={openDocuments}
+              aria-label={`Show your documents (${documents.length})`}
+              title="Show your documents"
+              className={`bg-brand-gradient absolute -top-15 z-10 inline-flex h-12 items-center gap-2 rounded-pill pr-4 pl-3.5 text-sm font-semibold text-white shadow-[0_0.75rem_1.75rem_-0.5rem_rgb(123_53_232/0.65)] ring-1 ring-white/15 transition-transform hover:-translate-y-0.5 ${
+                docsSide === "left" ? "left-4 sm:left-6" : "right-4 sm:right-6"
+              }`}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M7 3.5h7l4 4V18a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 5 18V6a2.5 2.5 0 0 1 2-2.5Z" />
+                <path d="M13.5 3.5V8h4.5M8.5 12h7M8.5 15.5h5" />
+              </svg>
+              <span>Documents</span>
+              <span className="inline-flex min-w-6 items-center justify-center rounded-pill bg-white/20 px-1.5 text-xs">
+                {processing ? <Spinner /> : documents.length}
+              </span>
+            </button>
+          ) : null}
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 sm:px-6">
             {askError ? <Notice tone="error">{askError}</Notice> : null}
             {canAsk || messages.length > 0 ? (
@@ -400,6 +475,21 @@ export function ChatWorkspace() {
 
       {selected ? <CitationPanel citation={selected.citation} onClose={() => setSelected(null)} /> : null}
 
+      {docsOpen ? (
+        <DocumentsPanel
+          documents={documents}
+          side={docsSide}
+          onSwap={swapSides}
+          onClose={closeDocuments}
+          onAskAbout={(id) => {
+            setScope([id]);
+            // On narrow screens the panel covers the chat; on wide ones it can stay.
+            if (!window.matchMedia("(min-width: 64rem)").matches) setDocsOpen(false);
+            inputRef.current?.focus();
+          }}
+        />
+      ) : null}
+
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
@@ -421,12 +511,14 @@ function EmptyState({
   documents,
   error,
   onRetry,
+  onShowDocuments,
   suggestions,
   onAsk,
 }: {
   documents: DocumentView[] | null;
   error: string | null;
   onRetry: () => void;
+  onShowDocuments: () => void;
   suggestions: string[];
   onAsk: (question: string) => void;
 }) {
@@ -470,16 +562,22 @@ function EmptyState({
         </div>
       ) : ready.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-cream px-6 py-5">
-          <p className="font-medium">Your documents are still being processed.</p>
-          <p className="text-sm text-muted">You can ask as soon as one is ready.</p>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={onRetry}>
-              Check again
-            </Button>
-            <Link href="/documents" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold underline">
-              See progress
-            </Link>
-          </div>
+          {documents.some((d) => d.processing) ? (
+            <>
+              <p className="flex items-center gap-2 font-medium">
+                <Spinner /> Reading your documents
+              </p>
+              <p className="text-sm text-muted">You can ask as soon as one is ready; this page updates by itself.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">None of your documents could be read.</p>
+              <p className="text-sm text-muted">See why in the documents list, then retry or upload another file.</p>
+            </>
+          )}
+          <Button variant="secondary" onClick={onShowDocuments}>
+            Show progress
+          </Button>
         </div>
       ) : suggestions.length > 0 ? (
         <div className="flex flex-col gap-2">

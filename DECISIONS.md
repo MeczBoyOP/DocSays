@@ -455,5 +455,25 @@ brief, so the avatar in the top bar and the email at the foot of the sidebar (th
 drawer included) open an account panel: who is signed in, light/dark/match system, log
 out, and delete account behind a password. This replaces the Settings tab of D43.
 
+**D52. Upload first, then chat, with the documents beside it.** The owner asked for the flow
+upload → chat, with a floating button that shows the uploaded documents next to the chat on
+either side. A new account lands on the upload page, and the chat sends anyone with no
+documents there too (an old chat can still be opened). A first upload continues to the
+chat once all its files are in, unless one failed, so its reason stays visible; the chat
+then refreshes itself until the documents are read. The floating Documents button opens a
+panel (a column on wide screens, on the side the user picks and remembered in this
+browser; full screen on phones) with each document's status and a reader. The reader shows
+the passages DocSays stored, not the original file: it works the same for PDF, Word, text
+and Markdown, it is exactly the text answers can quote, and the original stays one click
+away as a download. Embedding the original was ruled out: PDFs cannot be framed under the
+app's own policy (`frame-ancestors 'none'`, `object-src 'none'`) and Word files have no
+viewer in the browser. The passages come from a new read-only route,
+`GET /api/documents/:id/text?from=`, that reads only the current version (superseded
+versions have no passages left), 60 at a time, as plain text, inside `withUser`; another
+user gets 404 like every other document route. Only one side panel is open at a time:
+opening a source closes the documents and the other way round. Cost: passages share a
+little overlap at their edges, so the reader repeats a sentence now and then; it is labelled
+as what DocSays read, not as the original.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

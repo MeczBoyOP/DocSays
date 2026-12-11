@@ -151,6 +151,35 @@ export interface DocumentDetailResponse {
   versions: DocumentVersionView[];
 }
 
+/** GET /api/documents/:id/text?from=<n>: the passages read from the current version, a page at a time. */
+export const documentTextQuerySchema = z.object({
+  from: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+
+/** One passage exactly as DocSays stored it: the text answers can quote. */
+export interface DocumentPassage {
+  /** Its place in the document, from 1. */
+  n: number;
+  kind: 'text' | 'table';
+  section: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  /** Transcribed from a page image by the vision model, not read from the file's text. */
+  fromImage: boolean;
+  text: string;
+}
+
+export interface DocumentTextResponse {
+  documentId: string;
+  name: string;
+  /** The version the passages come from; null while no version is ready yet. */
+  version: { id: string; versionNumber: number; fileType: FileType; pageCount: number | null } | null;
+  total: number;
+  passages: DocumentPassage[];
+  /** Pass as ?from= to get the next page; null on the last page. */
+  nextFrom: number | null;
+}
+
 export interface UploadResponse {
   document: DocumentView;
   version: DocumentVersionView;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ChatWorkspace } from "@/components/chat/ChatWorkspace";
 
 /**
@@ -12,5 +13,11 @@ export const instant = false;
 export const metadata: Metadata = { title: "Ask" };
 
 export default function AskPage() {
-  return <ChatWorkspace />;
+  // ChatWorkspace reads the address (?chat=, ?ask=) with useSearchParams, which needs a
+  // Suspense boundary.
+  return (
+    <Suspense>
+      <ChatWorkspace />
+    </Suspense>
+  );
 }

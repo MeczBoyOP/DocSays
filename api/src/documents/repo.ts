@@ -2,7 +2,7 @@
  * SQL for documents and versions. Every function takes a UserDb, so it only ever runs
  * inside withUser() and row-level security scopes it to that user.
  */
-import type { DocumentVersionView, DocumentView, FileType, VersionStatus } from '@docsays/shared';
+import type { DocumentTextResponse, DocumentVersionView, DocumentView, FileType, VersionStatus } from '@docsays/shared';
 import type { UserDb } from '../db/index.js';
 
 const VERSION_COLUMNS = `v.id, v.version_number, v.status, v.error, v.file_name, v.file_type, v.byte_size,
@@ -113,6 +113,73 @@ export async function getVersionView(db: UserDb, versionId: string): Promise<Doc
     versionId,
   ]);
   return rows[0] ? toVersionView(rows[0]) : null;
+}
+
+/**
+ * A page of the passages of a document's current version, in reading order. Null when the
+ * document does not exist for this user. Superseded versions have no chunks left, so only
+ * the current version can be read.
+ */
+export async function readCurrentText(
+  db: UserDb,
+  documentId: string,
+  from: number,
+  limit: number,
+): Promise<DocumentTextResponse | null> {
+  const doc = await db.query<{
+    name: string;
+    version_id: string | null;
+    version_number: number | null;
+    file_type: FileType | null;
+    page_count: number | null;
+    total: number;
+  }>(
+    `SELECT d.name, v.id AS version_id, v.version_number, v.file_type, v.page_count,
+            (SELECT count(*)::int FROM chunks c WHERE c.version_id = v.id) AS total
+       FROM documents d LEFT JOIN document_versions v ON v.id = d.current_version_id
+      WHERE d.id = $1`,
+    [documentId],
+  );
+  const row = doc.rows[0];
+  if (!row) return null;
+  if (!row.version_id) {
+    return { documentId, name: row.name, version: null, total: 0, passages: [], nextFrom: null };
+  }
+  const { rows } = await db.query<{
+    ordinal: number;
+    kind: 'text' | 'table';
+    source: 'file' | 'vision';
+    section: string | null;
+    page_start: number | null;
+    page_end: number | null;
+    content: string;
+  }>(
+    `SELECT ordinal, kind, source, section, page_start, page_end, content
+       FROM chunks WHERE version_id = $1 ORDER BY ordinal OFFSET $2 LIMIT $3`,
+    [row.version_id, from, limit],
+  );
+  const next = from + rows.length;
+  return {
+    documentId,
+    name: row.name,
+    version: {
+      id: row.version_id,
+      versionNumber: row.version_number!,
+      fileType: row.file_type!,
+      pageCount: row.page_count,
+    },
+    total: row.total,
+    passages: rows.map((c, i) => ({
+      n: from + i + 1,
+      kind: c.kind,
+      section: c.section,
+      pageStart: c.page_start,
+      pageEnd: c.page_end,
+      fromImage: c.source === 'vision',
+      text: c.content,
+    })),
+    nextFrom: next < row.total ? next : null,
+  };
 }
 
 /* ------------------------------------------------------------------ */

@@ -167,6 +167,7 @@ function documentAttempts(): Attempt[] {
   return [
     { label: 'read a document', send: (id) => bob.get(`/api/documents/${id}`) },
     { label: 'download its file', send: (id) => bob.get(`/api/documents/${id}/file`) },
+    { label: 'read its text', send: (id) => bob.get(`/api/documents/${id}/text`) },
     { label: 'delete it', send: (id) => bob.delete(`/api/documents/${id}`) },
     {
       label: 'upload a new version into it',
@@ -314,6 +315,7 @@ describe("another user's documents and chats (invariant 1)", () => {
       `/api/documents/${ids.aliceDoc}`,
       `/api/documents/${randomUUID()}`,
       `/api/documents/${ids.aliceDoc}/file`,
+      `/api/documents/${ids.aliceDoc}/text`,
       '/api/chats',
       `/api/chats/${ids.aliceChat}`,
       `/api/chats/${randomUUID()}`,

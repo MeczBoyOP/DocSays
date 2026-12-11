@@ -489,6 +489,59 @@ describe('deletion (invariant 5)', () => {
   });
 });
 
+describe('reading a document (GET /:id/text)', () => {
+  it('shows only the current version, in order, and nothing of the version it replaced', async () => {
+    const alice = await newUser();
+    const first = await alice.upload({ name: 'leave.md', bytes: text('Annual leave is 20 days.') });
+    const docId = first.body.document.id;
+
+    // Nothing is readable until a version is ready.
+    const early = await alice.get(`/api/documents/${docId}/text`);
+    expect(early.status).toBe(200);
+    expect(early.body).toEqual({ documentId: docId, name: 'leave.md', version: null, total: 0, passages: [], nextFrom: null });
+
+    await worker.drain();
+    const v1 = await alice.get(`/api/documents/${docId}/text`);
+    expect(v1.body.version).toMatchObject({ versionNumber: 1, fileType: 'md' });
+    expect(v1.body.passages).toEqual([
+      { n: 1, kind: 'text', section: 'Handbook', pageStart: null, pageEnd: null, fromImage: false, text: chunkOf('Annual leave is 20 days.') },
+    ]);
+
+    await alice.upload({ name: 'leave.md', bytes: text('Annual leave is 25 days.') }, { mode: 'new_version', documentId: docId });
+    await worker.drain();
+    const v2 = await alice.get(`/api/documents/${docId}/text`);
+    expect(v2.body.version.versionNumber).toBe(2);
+    expect(v2.body.passages.map((p: { text: string }) => p.text)).toEqual([chunkOf('Annual leave is 25 days.')]);
+    expect(JSON.stringify(v2.body)).not.toContain('20 days');
+  });
+
+  it('comes a page at a time and rejects a bad starting point', async () => {
+    const alice = await newUser();
+    const sections = Array.from({ length: 70 }, (_, i) => `## Rule ${i + 1}\n\nRule number ${i + 1} applies on weekdays.`).join('\n\n');
+    const upload = await alice.upload({ name: 'rules.md', bytes: `# Rules\n\n${sections}\n` });
+    await worker.drain();
+    const docId = upload.body.document.id;
+
+    const page1 = await alice.get(`/api/documents/${docId}/text`);
+    expect(page1.body.total).toBeGreaterThan(60);
+    expect(page1.body.passages).toHaveLength(60);
+    expect(page1.body.passages.map((p: { n: number }) => p.n)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
+    expect(page1.body.nextFrom).toBe(60);
+
+    const page2 = await alice.get(`/api/documents/${docId}/text?from=60`);
+    expect(page2.body.passages[0].n).toBe(61);
+    expect(page2.body.passages).toHaveLength(page1.body.total - 60);
+    expect(page2.body.nextFrom).toBeNull();
+    expect(page2.body.passages.at(-1).text).toContain('Rule number 70 applies');
+
+    for (const bad of ['-1', 'abc', '1.5']) {
+      const response = await alice.get(`/api/documents/${docId}/text?from=${bad}`);
+      expect(response.status, bad).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+});
+
 describe('isolation (invariant 1)', () => {
   it("gives another user 404 for everything about a document, even by exact id", async () => {
     const alice = await newUser();
@@ -502,6 +555,7 @@ describe('isolation (invariant 1)', () => {
     for (const response of [
       await bob.get(`/api/documents/${docId}`),
       await bob.download(`/api/documents/${docId}/file`).then((r) => ({ status: r.status })),
+      await bob.get(`/api/documents/${docId}/text`),
       await bob.post(`/api/documents/${docId}/versions/${versionId}/retry`),
       await bob.delete(`/api/documents/${docId}`),
       await bob.upload({ name: 'private.md', bytes: text('Bob was here.') }, { mode: 'new_version', documentId: docId }),

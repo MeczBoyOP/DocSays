@@ -224,3 +224,17 @@ unsupported.
 **Fix:** figures are read whole ("52p" is 52, "14.2p" is 14.2); a quoted row is read with
 its table's caption and header; and two common quoting shapes for tables are handled
 narrowly (D48). Unit tests cover each case and the cases that must still fail.
+## 22. A chat picked in the sidebar from another page opened empty
+
+**Wrong:** the Ask page read `?chat=` from `window.location` during its first render. When
+it was reached by a client-side navigation (a chat picked in the sidebar while on
+Documents, or a suggested question on a document card, which passes `?ask=`), Next.js had
+not yet written the new address to the browser, so the page saw the old one and opened a
+blank new chat instead of the conversation. Every test I ran opened chats while already on
+the Ask page, where the sidebar switches chats without a navigation, so I never saw it.
+**Caught by:** the owner ("click on the history list must show the entire conversation"),
+then reproduced in a headless browser: six saved messages, none shown when opened from
+Documents.
+**Fix:** the first render reads the router's `useSearchParams()` (inside a Suspense
+boundary, as Next.js requires); back and forward still read the address bar. Rechecked from
+both pages, and the production build still prerenders /ask.

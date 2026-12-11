@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import {
+  documentTextQuerySchema,
   uploadFieldsSchema,
   type DocumentDetailResponse,
   type DocumentListResponse,
@@ -33,6 +34,9 @@ const MIME: Record<FileType, string> = {
   txt: 'text/plain; charset=utf-8',
   md: 'text/markdown; charset=utf-8',
 };
+
+/** Passages per page of GET /:id/text. */
+const TEXT_PAGE_SIZE = 60;
 
 /** The file's own name, cleaned for display: no path, no control characters. */
 export function cleanFileName(raw: string): string {
@@ -198,6 +202,17 @@ export function createDocumentsRouter({ config, parser, onQueued }: DocumentsRou
     const deleted = await withUser(currentUser(res).userId, (db) => db.query('DELETE FROM documents WHERE id = $1', [id]));
     if (deleted.rowCount !== 1) throw errors.notFound();
     res.status(204).end();
+  });
+
+  // The text read from the current version, for the reader beside the chat. Only the
+  // owner can read it (row-level security), and it is sent as data: the client shows it
+  // as plain text, never as markup.
+  router.get('/:id/text', async (req, res) => {
+    const id = idParam(req, 'id');
+    const { from } = parse(documentTextQuerySchema, req.query);
+    const body = await withUser(currentUser(res).userId, (db) => repo.readCurrentText(db, id, from, TEXT_PAGE_SIZE));
+    if (!body) throw errors.notFound();
+    res.json(body);
   });
 
   router.get('/:id/file', async (req, res) => {
