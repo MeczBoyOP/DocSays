@@ -427,5 +427,16 @@ the embedder and the reranker, so it is never sent; the eval reports this separa
 "a passage with the evidence among those the model reads", rather than hiding it behind
 the looser "right document in the top 5".
 
+**D49. The signed-in pages opt out of Next.js instant-navigation validation.** Next.js
+16.3+ prerenders each route to check that navigating to it paints at once. The signed-in
+pages render only after the browser has confirmed the session (the cookie is httpOnly, so
+only the API can), and until then the shell shows a spinner. Prerendering therefore never
+reaches them, and Next.js reported it could not validate `/ask`. Each of the three pages
+exports `instant = false`, the documented fix for a segment gated by authentication.
+Navigating between them is instant regardless, because the shell stays mounted (D43). The
+alternative, checking the session on the server in the layout, would need a database
+round trip on every navigation and a Suspense boundary around the whole frame. Cost: if a
+future change makes one of these pages block a navigation, development will not flag it.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).
