@@ -35,7 +35,7 @@ export function CitationPanel({ citation, onClose }: { citation: CitationView; o
   return (
     <aside
       aria-label="Source"
-      className="fixed inset-x-0 bottom-0 z-40 max-h-[75dvh] overflow-y-auto rounded-t-panel border-t border-line bg-paper p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-0.75rem_2.5rem_rgba(0,0,0,0.25)] lg:sticky lg:pb-6 lg:top-0 lg:z-auto lg:max-h-dvh lg:w-104 lg:shrink-0 lg:self-start lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none"
+      className="fixed inset-x-0 bottom-0 z-40 max-h-[75dvh] overflow-y-auto rounded-t-panel border-t border-line bg-paper p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-0.75rem_2.5rem_rgba(0,0,0,0.25)] lg:static lg:z-auto lg:max-h-none lg:w-104 lg:shrink-0 lg:pb-6 lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none"
     >
       <div className="flex items-start justify-between gap-3">
         <h2 ref={heading} tabIndex={-1} className="font-display text-lg font-semibold outline-none">

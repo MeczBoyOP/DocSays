@@ -3,7 +3,6 @@
 import {
   QUESTION_MAX_LENGTH,
   type ChatDetailResponse,
-  type ChatListResponse,
   type ChatView,
   type DocumentListResponse,
   type DocumentView,
@@ -13,10 +12,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { askQuestion } from "@/lib/chat";
-import { Dialog } from "../Dialog";
 import { Button, Notice, Spinner } from "../ui";
 import { AssistantAnswer, PendingAnswerView, type PendingAnswer, type SelectedCitation } from "./Answer";
-import { ChatList } from "./ChatList";
+import { useChats } from "./ChatsContext";
 import { CitationPanel } from "./CitationPanel";
 import { Composer } from "./Composer";
 
@@ -63,16 +61,13 @@ export function ChatWorkspace() {
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [documents, setDocuments] = useState<DocumentView[] | null>(null);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
-  const [chats, setChats] = useState<ChatView[] | null>(null);
-  const [chatsError, setChatsError] = useState<string | null>(null);
+
   const [pending, setPending] = useState<PendingAnswer | null>(null);
   const [askError, setAskError] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => (initial.ask ?? "").slice(0, QUESTION_MAX_LENGTH));
   const [scope, setScope] = useState<string[]>([]);
   const [selected, setSelected] = useState<SelectedCitation | null>(null);
-  const [toDelete, setToDelete] = useState<ChatView | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
+  const { add: addChat, refresh: refreshChats, setActiveId, register } = useChats();
   const [announcement, setAnnouncement] = useState("");
 
   const controllerRef = useRef<AbortController | null>(null);
@@ -106,22 +101,9 @@ export function ChatWorkspace() {
     [],
   );
 
-  const refreshChats = useCallback(
-    () =>
-      api<ChatListResponse>("/chats").then(
-        (body) => {
-          setChats(body.chats);
-          setChatsError(null);
-        },
-        (error: unknown) => setChatsError(error instanceof ApiError ? error.message : "Could not load your chats."),
-      ),
-    [],
-  );
-
   useEffect(() => {
     void refreshDocuments();
-    void refreshChats();
-  }, [refreshDocuments, refreshChats]);
+  }, [refreshDocuments]);
 
   // Load the open chat's messages.
   useEffect(() => {
@@ -154,11 +136,30 @@ export function ChatWorkspace() {
       setPending(null);
       setSelected(null);
       setAskError(null);
-      setListOpen(false);
       if (history === "push") window.history.pushState(null, "", chatUrl(id));
       if (history === "replace") window.history.replaceState(null, "", chatUrl(id));
     },
     [],
+  );
+
+  // The sidebar (in the app frame) shows which chat is open and can switch chats here.
+  useEffect(() => {
+    setActiveId(chatId);
+  }, [chatId, setActiveId]);
+  useEffect(() => () => setActiveId(null), [setActiveId]);
+  useEffect(
+    () =>
+      register({
+        select: (id) => openChat(id),
+        newChat: () => {
+          openChat(null);
+          inputRef.current?.focus();
+        },
+        deleted: (id) => {
+          if (id === chatId) openChat(null, "replace");
+        },
+      }),
+    [register, openChat, chatId],
   );
 
   // Back and forward move between chats.
@@ -194,7 +195,7 @@ export function ChatWorkspace() {
         const { chat } = await api<{ chat: ChatView }>("/chats", { method: "POST", json: {} });
         id = chat.id;
         freshChatRef.current = id;
-        setChats((list) => [chat, ...(list ?? [])]);
+        addChat(chat);
         setChatId(id);
         window.history.pushState(null, "", chatUrl(id));
       }
@@ -279,41 +280,9 @@ export function ChatWorkspace() {
     }
   }
 
-  async function confirmDeleteChat() {
-    if (!toDelete || deleting) return;
-    const target = toDelete;
-    setDeleting(true);
-    try {
-      await api(`/chats/${target.id}`, { method: "DELETE" });
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) {
-        setChatsError(error instanceof ApiError ? error.message : "Could not delete the chat.");
-      }
-    }
-    if (target.id === chatId) openChat(null, "replace");
-    await refreshChats();
-    setDeleting(false);
-    setToDelete(null);
-  }
-
   const busy = pending !== null;
   const searchable = documents?.filter((d) => d.current) ?? [];
   const documentName = (id: string) => documents?.find((d) => d.id === id)?.name ?? "a deleted document";
-
-  const chatList = (
-    <ChatList
-      chats={chats}
-      error={chatsError}
-      activeId={chatId}
-      onSelect={(id) => openChat(id)}
-      onNew={() => {
-        openChat(null);
-        inputRef.current?.focus();
-      }}
-      onDelete={setToDelete}
-      onRetry={() => void refreshChats()}
-    />
-  );
 
   let body;
   if (chatState === "loading") {
@@ -394,46 +363,17 @@ export function ChatWorkspace() {
   const canAsk = searchable.length > 0 && chatState !== "missing";
 
   return (
-    <div className="flex flex-1">
-      <aside className="hidden w-72 shrink-0 border-r border-line md:block">
-        <div className="sticky top-0 max-h-dvh overflow-y-auto p-4">{chatList}</div>
-      </aside>
-
-      <main className="flex min-w-0 flex-1 flex-col">
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-4 pb-4 sm:px-6 md:pt-6">
-          {/* Phones: the chat list opens as a bottom sheet. */}
-          <div className="flex items-center justify-between gap-2 md:hidden">
-            <button
-              type="button"
-              onClick={() => setListOpen(true)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-line bg-paper px-4 text-sm font-semibold"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M4 7h16M4 12h16M4 17h10" strokeLinecap="round" />
-              </svg>
-              Chats
-            </button>
-            {chatId !== null ? (
-              <button
-                type="button"
-                onClick={() => {
-                  openChat(null);
-                  inputRef.current?.focus();
-                }}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-pill px-4 text-sm font-semibold text-brand hover:bg-brand/10"
-              >
-                <span aria-hidden="true" className="text-lg leading-none">
-                  +
-                </span>
-                New chat
-              </button>
-            ) : null}
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Only the conversation scrolls; the composer stays docked below it. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+            {body}
+            <div ref={endRef} />
           </div>
-          {body}
-          <div ref={endRef} />
         </div>
-        {/* Docked above the phone tab bar; at the window's bottom elsewhere. */}
-        <div className="sticky bottom-0 z-10 bg-linear-to-t from-paper from-70% to-paper/0 pt-6 pb-3 max-md:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-4">
+        <div className="relative shrink-0 bg-paper pb-3 md:pb-4">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-linear-to-t from-paper to-paper/0" />
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 sm:px-6">
             {askError ? <Notice tone="error">{askError}</Notice> : null}
             {canAsk || messages.length > 0 ? (
@@ -454,42 +394,13 @@ export function ChatWorkspace() {
             </p>
           </div>
         </div>
-      </main>
+      </div>
 
       {selected ? <CitationPanel citation={selected.citation} onClose={() => setSelected(null)} /> : null}
 
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-
-      <Dialog open={listOpen} title="Chats" onClose={() => setListOpen(false)}>
-        {chatList}
-      </Dialog>
-
-      <Dialog
-        open={toDelete !== null}
-        title="Delete this chat?"
-        onClose={() => {
-          if (!deleting) setToDelete(null);
-        }}
-      >
-        {toDelete ? (
-          <>
-            <p className="text-sm text-muted">
-              <strong className="text-ink">“{toDelete.title}”</strong> and all its questions and answers will be deleted.
-              Your documents are not affected.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" disabled={deleting} onClick={() => setToDelete(null)}>
-                Cancel
-              </Button>
-              <Button variant="danger" busy={deleting} onClick={() => void confirmDeleteChat()}>
-                {deleting ? "Deleting" : "Delete chat"}
-              </Button>
-            </div>
-          </>
-        ) : null}
-      </Dialog>
     </div>
   );
 }

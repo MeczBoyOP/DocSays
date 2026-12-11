@@ -145,7 +145,7 @@ export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
   }
 
   return (
-    <main className="relative isolate mx-auto grid w-full max-w-7xl flex-1 items-stretch gap-6 px-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-6 lg:grid-cols-2 lg:gap-10 lg:p-10">
+    <main className="relative isolate mx-auto grid w-full max-w-[120rem] flex-1 items-stretch gap-6 px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-5 lg:grid-cols-2 lg:gap-10 lg:p-4 lg:pr-10">
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-0 -z-10 lg:hidden" />
       {aside}
 
