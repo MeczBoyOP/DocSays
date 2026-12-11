@@ -438,5 +438,14 @@ alternative, checking the session on the server in the layout, would need a data
 round trip on every navigation and a Suspense boundary around the whole frame. Cost: if a
 future change makes one of these pages block a navigation, development will not flag it.
 
+**D50. Smooth wheel scrolling (Lenis) on the landing page only.** The owner asked for
+smoother scrolling. Lenis (MIT, free) eases wheel and trackpad scrolling of the window and
+glides in-page links to their section, honouring `scroll-margin-top` so they stop below the
+sticky header. Touch keeps the phone's own scrolling, and `prefers-reduced-motion` gets
+plain scrolling. The signed-in app does not use it: it never scrolls the window, only its
+own panes, and the chat must jump to each new answer; smoothing there would lag behind it.
+Cost: one client dependency (about 5 KB) on the landing page, and wheel scrolling there runs
+on the main thread instead of the browser's compositor.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

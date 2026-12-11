@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AnswerCard, CheckFragment, HandbookPage, NotFoundFragment, VersionsFragment } from "@/components/landing/Art";
 import { HeaderActions } from "@/components/landing/HeaderActions";
+import { SmoothScroll } from "@/components/landing/SmoothScroll";
 import { Wordmark } from "@/components/Wordmark";
 import { documentSerif } from "@/lib/fonts";
 
@@ -106,6 +107,7 @@ function SectionTag({ n, children }: { n: string; children: ReactNode }) {
 export default function LandingPage() {
   return (
     <div className={`${documentSerif.variable} relative isolate flex flex-1 flex-col overflow-x-clip`}>
+      <SmoothScroll />
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-256" />
       {/* Stays at the top while the page scrolls; frosted once there is content under it. */}
       <div className="header-shade sticky top-0 z-40">
