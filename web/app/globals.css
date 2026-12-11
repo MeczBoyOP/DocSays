@@ -158,6 +158,33 @@ body {
     radial-gradient(30rem 20rem at 70% 62%, rgb(10 120 245 / calc(0.13 * var(--glow))), transparent 70%);
 }
 
+/* The landing page's sticky header: frosted glass with a hairline under it. Where the
+   browser can tie an animation to scrolling, it starts clear over the hero and frosts
+   over the first 5rem of scroll; elsewhere it is simply always frosted. */
+.header-shade {
+  background-color: color-mix(in oklab, var(--paper) 72%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
+}
+
+@supports (animation-timeline: scroll()) {
+  .header-shade {
+    animation: header-shade linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 5rem;
+  }
+}
+
+@keyframes header-shade {
+  from {
+    background-color: transparent;
+    border-bottom-color: transparent;
+    -webkit-backdrop-filter: blur(0) saturate(1);
+    backdrop-filter: blur(0) saturate(1);
+  }
+}
+
 /* The surface the drawn documents lie on. */
 @utility bg-desk {
   background:

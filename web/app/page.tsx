@@ -107,7 +107,9 @@ export default function LandingPage() {
   return (
     <div className={`${documentSerif.variable} relative isolate flex flex-1 flex-col overflow-x-clip`}>
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-256" />
-      <header className={`${container} flex items-center justify-between gap-4 py-5`}>
+      {/* Stays at the top while the page scrolls; frosted once there is content under it. */}
+      <div className="header-shade sticky top-0 z-40">
+      <header className={`${container} flex items-center justify-between gap-4 py-4`}>
         <Wordmark size="lg" />
         <nav aria-label="On this page" className="max-lg:hidden">
           <ul className="flex items-center gap-1 rounded-pill border border-line bg-paper/70 p-1 backdrop-blur">
@@ -125,6 +127,7 @@ export default function LandingPage() {
         </nav>
         <HeaderActions />
       </header>
+      </div>
 
       <main className="flex-1">
         {/* Hero: the claim, then the proof as a picture. */}
@@ -175,11 +178,11 @@ export default function LandingPage() {
         <section className={`${container} mt-28 sm:mt-40`} aria-labelledby="refusals">
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
             <div className="lg:col-span-4">
-              <div className="lg:sticky lg:top-10">
+              <div className="lg:sticky lg:top-28">
                 <SectionTag n="01">What it won’t do</SectionTag>
                 <h2
                   id="refusals"
-                  className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
+                  className="scroll-mt-36 max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
                 >
                   A wrong answer is worse than no answer.
                 </h2>
@@ -209,7 +212,7 @@ export default function LandingPage() {
               <SectionTag n="02">How it works</SectionTag>
               <h2
                 id="steps"
-                className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
+                className="scroll-mt-36 max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
               >
                 How an answer is made
               </h2>
@@ -247,7 +250,7 @@ export default function LandingPage() {
           <SectionTag n="03">Privacy</SectionTag>
           <h2
             id="yours"
-            className="max-w-[18ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
+            className="scroll-mt-36 max-w-[18ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
           >
             Your documents stay yours, and stay put.
           </h2>
