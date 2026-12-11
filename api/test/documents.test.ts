@@ -574,3 +574,90 @@ describe('isolation (invariant 1)', () => {
     expect(await searchableContent(bob.userId, docId)).toEqual([]);
   });
 });
+
+describe('reading page images without holding the document back', () => {
+  const tableRows = Array.from({ length: 12 }, (_, i) => [`Item ${i}`, `${i * 3}`, `${i}%`]);
+  /** Page 1 is ordinary text; page 2 is table-heavy, so it is sent to the vision model. */
+  const pdfWithTablePage = () =>
+    buildPdf([
+      { texts: lineTexts(['Shipping is free for orders over fifty euros.', 'Returns are accepted for thirty days.'], { top: 740 }) },
+      { texts: tableTexts([['Item', 'Qty', 'Share'], ...tableRows], { top: 700, columns: [72, 250, 400] }) },
+    ]);
+  const VISION_TABLE = '| Item | Qty | Share |\n| --- | --- | --- |\n| Vision row | 99 | 1% |';
+  const visionDeps = (llm: Llm, visionGraceMs: number) => ({
+    ...deps,
+    llm,
+    settings: { ...deps.settings, visionEnabled: true, visionMaxPages: 10, visionGraceMs },
+  });
+  const isImage = (request: Parameters<Llm['complete']>[0]) => Array.isArray(request.messages[1]?.content);
+  /** Never answers until it is told to stop, like a model call waiting out a rate limit. */
+  const untilAborted = (signal?: AbortSignal) =>
+    new Promise<string>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+
+  it('uses a page image that arrives in time, and embeds only the chunks it changed', async () => {
+    const alice = await newUser();
+    const upload = await alice.upload({ name: 'shop.pdf', bytes: pdfWithTablePage() });
+    const embedded: string[] = [];
+    embedder.beforeBatch = async (texts) => {
+      embedded.push(...texts);
+    };
+    const llm: Llm = {
+      available: true,
+      complete: async (request) => (isImage(request) ? VISION_TABLE : Promise.reject(new Error('no summary in this test'))),
+    };
+    await new IngestWorker(visionDeps(llm, 5_000), { concurrency: 1, logger: createLogger('silent') }).drain();
+
+    const content = (await searchableContent(alice.userId, upload.body.document.id)).join('\n');
+    expect(content).toContain('Vision row');
+    expect(content).not.toContain('Item 7');
+    expect(content).toContain('Shipping is free');
+    // The page-1 text was embedded once, before the page image came back, and not again.
+    expect(embedded.filter((t) => t.includes('Shipping is free'))).toHaveLength(1);
+    expect(embedded.some((t) => t.includes('Item 7'))).toBe(true); // the draft, while waiting
+    const { rows } = await owner.query('SELECT vision_pages FROM document_versions WHERE id = $1', [upload.body.version.id]);
+    expect(rows[0].vision_pages).toBe(1);
+  });
+
+  it('keeps the PDF’s own text for a table page the model is too slow to read', async () => {
+    const alice = await newUser();
+    const upload = await alice.upload({ name: 'slow.pdf', bytes: pdfWithTablePage() });
+    let stopped = 0;
+    const llm: Llm = {
+      available: true,
+      complete: async (request) => {
+        if (!isImage(request)) throw new Error('no summary in this test');
+        try {
+          return await untilAborted(request.signal);
+        } finally {
+          stopped += 1;
+        }
+      },
+    };
+    const started = Date.now();
+    await new IngestWorker(visionDeps(llm, 150), { concurrency: 1, logger: createLogger('silent') }).drain();
+
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(stopped).toBe(1); // the model call was cancelled, not left running
+    const content = (await searchableContent(alice.userId, upload.body.document.id)).join('\n');
+    expect(content).toContain('Item 7');
+    expect(content).not.toContain('Vision row');
+    const { rows } = await owner.query('SELECT status, vision_pages FROM document_versions WHERE id = $1', [upload.body.version.id]);
+    expect(rows[0]).toEqual({ status: 'ready', vision_pages: 0 });
+  });
+
+  it('always waits for scanned pages, which have no other text', async () => {
+    const alice = await newUser();
+    const upload = await alice.upload({ name: 'scan.pdf', bytes: buildPdf([{ image: true }]) });
+    const llm: Llm = {
+      available: true,
+      async complete(request) {
+        if (!isImage(request)) throw new Error('no summary in this test');
+        await new Promise((resolve) => setTimeout(resolve, 300)); // longer than the grace below
+        return 'The scanned letter confirms the delivery date.';
+      },
+    };
+    await new IngestWorker(visionDeps(llm, 20), { concurrency: 1, logger: createLogger('silent') }).drain();
+
+    expect((await searchableContent(alice.userId, upload.body.document.id)).join('\n')).toContain('confirms the delivery date');
+  });
+});

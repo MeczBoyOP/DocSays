@@ -46,6 +46,7 @@ async function main(): Promise<void> {
         visionModel: config.ai.visionModel,
         visionEnabled: config.vision.enabled,
         visionMaxPages: config.vision.maxPagesPerDocument,
+        visionGraceMs: config.vision.graceSeconds * 1000,
         maxPages: config.upload.maxPages,
       },
     },

@@ -60,6 +60,7 @@ const envSchema = z.object({
   VISION_ENABLED: flag.default(true),
   VISION_MAX_PAGES_PER_DOCUMENT: z.coerce.number().int().min(0).max(1000).default(10),
   VISION_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  VISION_GRACE_SECONDS: z.coerce.number().int().min(0).max(3600).default(20),
   INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   MODEL_CACHE_DIR: z.string().min(1).optional(),
   MODEL_DOWNLOAD: flag.default(true),
@@ -129,6 +130,13 @@ export interface Config {
     enabled: boolean;
     maxPagesPerDocument: number;
     concurrency: number;
+    /**
+     * Table pages are read by the vision model while the text is embedded. Once embedding is
+     * done, table pages not reached within this many seconds keep the PDF's own text, so the
+     * free plan's per-minute limit cannot hold a document back for minutes. Scanned pages,
+     * which have no other text, are always waited for.
+     */
+    graceSeconds: number;
   };
   ingestConcurrency: number;
   /** Where local models are cached; undefined means the repo's .cache/models. */
@@ -214,6 +222,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       enabled: e.VISION_ENABLED && e.GROQ_API_KEY !== undefined,
       maxPagesPerDocument: e.VISION_MAX_PAGES_PER_DOCUMENT,
       concurrency: e.VISION_CONCURRENCY,
+      graceSeconds: e.VISION_GRACE_SECONDS,
     },
     ingestConcurrency: e.INGEST_CONCURRENCY,
     modelCacheDir: e.MODEL_CACHE_DIR,

@@ -53,7 +53,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
       contextMinRelevance: 0.02,
       contextChunks: 5,
     },
-    vision: { enabled: false, maxPagesPerDocument: 0, concurrency: 1 },
+    vision: { enabled: false, maxPagesPerDocument: 0, concurrency: 1, graceSeconds: 20 },
     ingestConcurrency: 1,
     modelCacheDir: undefined,
     modelDownload: false,

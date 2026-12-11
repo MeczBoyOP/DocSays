@@ -15,7 +15,15 @@ export const EMBEDDING_DIMENSIONS = 768;
 const MODEL_ID = 'MongoDB/mdbr-leaf-ir';
 /** The model card's retrieval prompt. Documents take no prefix. */
 const QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
-const BATCH_SIZE = 16;
+/**
+ * Texts are embedded shortest first, a few at a time. A batch is padded to its longest text,
+ * so mixing a 100-character heading with a 1,500-character table makes the short one cost as
+ * much as the long one. Sorting removes most of that padding; on the development machine
+ * (a 4-core CPU without AVX2) it took Publication 17's 1,735 chunks from ~120 to ~51 ms each,
+ * with identical vectors. Batches of 8 beat 16 and 32 there, and leave room for a question's
+ * embedding to slip in between batches (see cpu.ts).
+ */
+const BATCH_SIZE = 8;
 
 /** Repo-root `.cache/models` (git-ignored), unless MODEL_CACHE_DIR says otherwise. */
 export function defaultModelCacheDir(): string {
@@ -75,9 +83,11 @@ export class LocalEmbedder implements Embedder {
 
   async #embed(texts: string[]): Promise<number[][]> {
     const { tokenizer, model } = await this.#load();
-    const out: number[][] = [];
-    for (let i = 0; i < texts.length; i += BATCH_SIZE) {
-      const batch = texts.slice(i, i + BATCH_SIZE);
+    const order = texts.map((_, i) => i).sort((a, b) => texts[a]!.length - texts[b]!.length);
+    const out: number[][] = new Array<number[]>(texts.length);
+    for (let i = 0; i < order.length; i += BATCH_SIZE) {
+      const indexes = order.slice(i, i + BATCH_SIZE);
+      const batch = indexes.map((index) => texts[index]!);
       const run = onCpu(async () => {
         const inputs = tokenizer(batch, { padding: true, truncation: true, max_length: 512 });
         const result = (await model(inputs)) as Record<string, { tolist(): number[][]; dims: number[] } | undefined>;
@@ -85,7 +95,13 @@ export class LocalEmbedder implements Embedder {
         if (!tensor) throw new Error(`${MODEL_ID} returned no sentence_embedding output`);
         return tensor.tolist().map(normalise);
       });
-      out.push(...(await run));
+      const vectors = await run;
+      if (vectors.length !== batch.length) {
+        throw new Error(`${MODEL_ID} returned ${vectors.length} vectors for ${batch.length} texts`);
+      }
+      indexes.forEach((index, j) => {
+        out[index] = vectors[j]!;
+      });
     }
     for (const vector of out) {
       if (vector.length !== this.dimensions) {

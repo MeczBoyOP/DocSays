@@ -343,7 +343,7 @@ async function main(): Promise<void> {
     upload: { ...base.upload, rateLimit: { max: 10_000, windowSeconds: 3600 } },
     parsing: { ...base.parsing, isolate: false },
     // Scanned pages are not part of this eval; text-layer tables are.
-    vision: { enabled: false, maxPagesPerDocument: 0, concurrency: 1 },
+    vision: { enabled: false, maxPagesPerDocument: 0, concurrency: 1, graceSeconds: 0 },
   };
   const server = createApp({ config, logger, models: { embedder, reranker, llm } }).listen(0, '127.0.0.1');
   await once(server, 'listening');
