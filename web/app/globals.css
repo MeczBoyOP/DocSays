@@ -15,8 +15,6 @@
   /* Highlighter yellow: how a quote looks marked on the page it came from. */
   --color-marker: #ffef5c;
   --color-paper-edge: #e7e2d6;
-  /* Deep navy for the landing page's dark bands, the same in both themes. */
-  --color-navy: #0a0e35;
 
   /* Everything is sized in rem, so the whole interface follows the reader's text size. */
   --radius-input: 0.75rem;
@@ -63,11 +61,6 @@
   --tint-b: #f8f1ff;
   --tint-c: #fff3ee;
   --glow: 1;
-  --hero-a: #e9f0ff;
-  --hero-b: rgb(122 51 230 / 0.1);
-  --grid: rgb(29 36 240 / 0.07);
-  --band-a: #eef3ff;
-  --band-b: #f7f4ff;
   color-scheme: light;
 }
 
@@ -90,11 +83,6 @@
   --tint-b: #1d1738;
   --tint-c: #24171f;
   --glow: 1.6;
-  --hero-a: #13134a;
-  --hero-b: rgb(143 148 255 / 0.12);
-  --grid: rgb(143 148 255 / 0.08);
-  --band-a: #111133;
-  --band-b: #15122e;
   color-scheme: dark;
 }
 
@@ -173,26 +161,6 @@ body {
     radial-gradient(90% 80% at 100% 0%, var(--desk-b) 0%, transparent 60%),
     radial-gradient(80% 70% at 85% 100%, var(--desk-c) 0%, transparent 60%),
     var(--desk-base);
-}
-
-/* The landing page's first screen: a cool wash fading to the page, under a faint grid. */
-@utility bg-hero {
-  background:
-    radial-gradient(60rem 32rem at 88% 0%, var(--hero-b), transparent 70%),
-    linear-gradient(180deg, var(--hero-a) 0%, var(--paper) 100%);
-}
-
-@utility bg-grid {
-  background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-  background-size: 3.5rem 3.5rem;
-  mask-image: radial-gradient(75% 65% at 25% 30%, #000 25%, transparent 75%);
-}
-
-/* A tinted band behind a section. */
-@utility bg-band {
-  background: linear-gradient(180deg, var(--band-a) 0%, var(--band-b) 100%);
 }
 
 @utility bg-tint {
