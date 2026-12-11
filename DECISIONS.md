@@ -239,5 +239,32 @@ free quota is used up, try again in a minute". Nothing ever falls back to a paid
 Follow-up questions are rewritten by the fast model first; if that fails, the original
 question is searched.
 
+## Phase 4: interface
+
+**D36. The open chat lives in the query string, kept by the page itself.** The Ask page
+is one route (`/`), and the open chat is `?chat=<id>`, read once when the page starts and
+then updated with `history.pushState`. A route per chat (`/chat/[id]`) would remount the
+page when a first question creates the chat, cutting the answer stream it is reading, and
+with Cache Components every URL read in a client component would need its own Suspense
+boundary. Back and forward still move between chats.
+
+**D37. Sources open in a side panel, not a hover card.** The quote, the document, version,
+page and section show in a panel beside the answer (a sheet at the bottom on narrow
+screens). It can be reached and read by keyboard and screen reader, and it is big enough
+for a full table row. Chips carry a text label ("Source 2: handbook.pdf, page 4").
+
+**D38. Deleting an account needs the password and a live session.** The API deletes the
+user's chats and documents itself, under row-level security, then calls
+`auth_delete_account`, which deletes the account row only if the request's own session
+belongs to that user, all in one transaction. A definer function that deleted documents
+directly would run as the table owner, and since every user-data table forces row-level
+security even for its owner, it would have deleted nothing on a server where the owner is
+not a superuser, without any error.
+
+**D39. Stopping an answer is real.** "Stop", leaving the page or switching chats aborts the
+request; the server notices the closed connection, cancels the model call and saves the
+question with "The answer was stopped before it finished", so the chat history stays
+whole.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

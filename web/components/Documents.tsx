@@ -1,6 +1,7 @@
 "use client";
 
 import type { DocumentListResponse, DocumentVersionView, DocumentView, NameConflictDetails } from "@docsays/shared";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { ACCEPTED_EXTENSIONS, precheck, uploadFile, type UploadMode } from "@/lib/upload";
@@ -308,6 +309,15 @@ export function Documents() {
             No documents yet. Upload one above to start asking questions about it.
           </p>
         ) : (
+          <>
+          {documents.some((d) => d.current) ? (
+            <p className="text-sm text-muted">
+              Ready to ask?{" "}
+              <Link href="/" className="font-semibold text-brand underline-offset-4 hover:underline">
+                Ask a question
+              </Link>
+            </p>
+          ) : null}
           <ul className="grid gap-4 md:grid-cols-2">
             {documents.map((document) => (
               <li key={document.id}>
@@ -321,6 +331,7 @@ export function Documents() {
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
 
@@ -448,7 +459,7 @@ function DocumentCard({
   return (
     <article className="flex h-full flex-col gap-3 rounded-card border border-line bg-white p-5">
       <header className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="min-w-0 break-words font-display text-lg font-semibold">{document.name}</h2>
+        <h2 className="min-w-0 wrap-break-word font-display text-lg font-semibold">{document.name}</h2>
         {shown ? <StatusBadge version={shown} /> : null}
       </header>
 
@@ -466,9 +477,16 @@ function DocumentCard({
       {current && current.suggestedQuestions.length > 0 ? (
         <div className="text-sm">
           <p className="font-medium">You could ask:</p>
-          <ul className="mt-1 list-disc pl-5 text-muted">
+          <ul className="mt-1 flex flex-col gap-1">
             {current.suggestedQuestions.map((question) => (
-              <li key={question}>{question}</li>
+              <li key={question}>
+                <Link
+                  href={`/?ask=${encodeURIComponent(question)}`}
+                  className="text-brand underline-offset-4 hover:underline"
+                >
+                  {question}
+                </Link>
+              </li>
             ))}
           </ul>
         </div>

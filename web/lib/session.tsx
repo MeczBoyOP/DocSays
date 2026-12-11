@@ -6,7 +6,8 @@ import { api, ApiError, onSessionExpired } from "./api";
 
 type SessionState =
   | { status: "loading"; user: null }
-  | { status: "signedOut"; user: null }
+  /** `notice` is shown on the login page (for example after the account was deleted). */
+  | { status: "signedOut"; user: null; notice?: string }
   | { status: "signedIn"; user: User }
   | { status: "error"; user: null };
 
@@ -16,6 +17,8 @@ interface SessionContextValue {
   setUser(user: User): void;
   /** Revokes the session on the server, then forgets the user locally. */
   logout(): Promise<void>;
+  /** Forgets the user locally when the server has already ended the session. */
+  signedOut(notice?: string): void;
   retry(): void;
 }
 
@@ -55,12 +58,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession({ status: "signedOut", user: null });
   }, []);
 
+  const signedOut = useCallback((notice?: string) => setSession({ status: "signedOut", user: null, notice }), []);
+
   const retry = useCallback(() => {
     setSession({ status: "loading", user: null });
     setAttempt((value) => value + 1);
   }, []);
 
-  const value = useMemo(() => ({ session, setUser, logout, retry }), [session, setUser, logout, retry]);
+  const value = useMemo(
+    () => ({ session, setUser, logout, signedOut, retry }),
+    [session, setUser, logout, signedOut, retry],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

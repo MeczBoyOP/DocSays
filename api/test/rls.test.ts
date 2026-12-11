@@ -512,7 +512,7 @@ describe('every table', () => {
         WHERE n.nspname = 'public' AND p.prosecdef`,
     );
     const names = rows.map((fn) => fn.name).sort();
-    expect(names.filter((name) => name.startsWith('auth_'))).toHaveLength(6);
+    expect(names.filter((name) => name.startsWith('auth_'))).toHaveLength(7);
     expect(names).toEqual(
       expect.arrayContaining(['ingest_claim', 'ingest_complete', 'ingest_enqueue_trigger', 'ingest_extend', 'ingest_hold']),
     );

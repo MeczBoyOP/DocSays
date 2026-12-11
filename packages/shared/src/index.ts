@@ -76,6 +76,12 @@ export const loginInputSchema = z.strictObject({
 });
 export type LoginInput = z.infer<typeof loginInputSchema>;
 
+/** Deleting the account asks for the password again, so an unattended session cannot. */
+export const deleteAccountSchema = z.strictObject({
+  password: z.string({ error: 'Password is required' }).min(1, 'Password is required').max(PASSWORD_MAX_LENGTH),
+});
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
 export interface User {
   id: string;
   email: string;

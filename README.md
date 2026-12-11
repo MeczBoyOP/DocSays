@@ -13,9 +13,9 @@ show exactly where they came from.
 | --- | --- | --- |
 | 1 | Accounts, sessions, database isolation | done |
 | 2 | Upload and ingestion (PDF, DOCX, TXT, MD; tables; versions) | done |
-| 3 | Retrieval and cited, verified answers | done (API; the chat screen is phase 4) |
-| 4 | Full interface | next |
-| 5 | Isolation, deletion and answer-quality proof | |
+| 3 | Retrieval and cited, verified answers | done |
+| 4 | Full interface: chat, sources, settings | done |
+| 5 | Isolation, deletion and answer-quality proof | next |
 | 6 | Final README and submission files | |
 
 ## Run it locally
@@ -29,7 +29,8 @@ cp .env.example .env      # then set the two database passwords in it
 pnpm run dev
 ```
 
-Open **http://localhost:3100**, create an account, and drop files on the Documents page.
+Open **http://localhost:3100**, create an account, drop files on the **Documents** page,
+then ask questions on the **Ask** page.
 
 ## Uploading documents
 
@@ -88,9 +89,37 @@ Each question goes through these steps:
    - Deleting a document removes its quotes, and any sentence that came only from it,
      from every old answer.
 
-Until the chat screen arrives in phase 4, you can try it through the API. The examples
-below are in bash; in Windows PowerShell type `curl.exe`, not `curl`. Sign in and keep
-the session cookie, create a chat, then ask a question:
+### In the app
+
+- **Ask** (the home page). Type a question, or pick one of the suggested questions written
+  from your documents.
+  - While the answer is prepared you see what is happening: searching, reading, writing,
+    checking quotes.
+  - The checked sentences then appear, each with numbered source chips.
+  - **Search in** limits a question to chosen documents.
+  - Earlier chats are listed on the left. Each chat has its own address
+    (`/?chat=<id>`), so it can be reopened or bookmarked.
+- **Source panel.** Click a chip to see:
+  - the document, its version, the page and section;
+  - the exact words the sentence is based on.
+- **Answer labels.**
+  - **Verified:** every sentence is backed by a checked quote.
+  - **Partly verified:** some statements were removed.
+  - **Not found:** a card says nothing in your documents answers the question; nothing
+    is made up.
+- **Old answers.**
+  - An answer whose source has since been replaced is marked "Based on an older version",
+    with an **Ask again** button.
+  - Quotes from a deleted document show as removed.
+- **Documents.** Upload, replace, retry or delete. A suggested question opens the Ask page
+  with it filled in.
+- **Settings.** **Delete my account** asks for your password, then deletes the account and
+  everything in it in one step: documents, files, everything indexed, and all chats.
+
+### Through the API
+
+The examples below are in bash; in Windows PowerShell type `curl.exe`, not `curl`. Sign in
+and keep the session cookie, create a chat, then ask a question:
 
 ```bash
 curl -c jar -H 'content-type: application/json' \
@@ -159,3 +188,6 @@ What the tests prove so far:
     is replaced.
   - Another user's chat or document returns 404.
   - Questions and answers never appear in logs.
+- **Account deletion:** a wrong password changes nothing. After deletion no row in any
+  table carries the user's id, the old cookie no longer works, and other users' data is
+  untouched.

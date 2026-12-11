@@ -45,6 +45,26 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof error === "object" && error !== null && "code" in error && "message" in error;
 }
 
+/** Turns a failed response into an ApiError (and reports an expired session). */
+export async function errorFromResponse(response: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  if (isErrorBody(body)) {
+    const { code, message, details, requestId } = body.error;
+    const issues = Array.isArray(details) ? details : [];
+    const conflict = details && !Array.isArray(details) ? details : undefined;
+    const error = new ApiError(response.status, code, message, issues, requestId, conflict);
+    reportIfSessionExpired(error);
+    return error;
+  }
+  // No standard error body: the backend itself was unreachable behind the proxy.
+  return new ApiError(response.status, "NETWORK", "The server is not responding. Try again in a moment.");
+}
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
@@ -72,26 +92,11 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     throw new ApiError(0, "NETWORK", "Could not reach the server. Check your connection and try again.");
   }
 
+  if (!response.ok) throw await errorFromResponse(response);
   if (response.status === 204) return undefined as T;
-
-  let body: unknown;
   try {
-    body = await response.json();
+    return (await response.json()) as T;
   } catch {
-    body = undefined;
+    return undefined as T;
   }
-
-  if (!response.ok) {
-    if (isErrorBody(body)) {
-      const { code, message, details, requestId } = body.error;
-      const issues = Array.isArray(details) ? details : [];
-      const conflict = details && !Array.isArray(details) ? details : undefined;
-      const error = new ApiError(response.status, code, message, issues, requestId, conflict);
-      reportIfSessionExpired(error);
-      throw error;
-    }
-    // No standard error body: the backend itself was unreachable behind the proxy.
-    throw new ApiError(response.status, "NETWORK", "The server is not responding. Try again in a moment.");
-  }
-  return body as T;
 }

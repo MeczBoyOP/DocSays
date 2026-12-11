@@ -44,6 +44,10 @@ export async function revokeRequestSession(req: Request, config: Config): Promis
 /** Logout: revoke the session server-side, then tell the browser to drop the cookie. */
 export async function endSession(req: Request, res: Response, config: Config): Promise<void> {
   await revokeRequestSession(req, config);
+  clearSessionCookie(res, config);
+}
+
+export function clearSessionCookie(res: Response, config: Pick<Config, 'cookieSecure'>): void {
   res.clearCookie(sessionCookieName(config), cookieOptions(config));
 }
 

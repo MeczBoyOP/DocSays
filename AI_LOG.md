@@ -136,3 +136,13 @@ injection and quotes it) instead of one that already behaves.
 D32); the test proves the 90-day claim never reaches the stream or the database.
 **Lesson:** test a safety check against the failure it is meant to stop, not against
 cooperative input.
+
+## 14. A stopped answer would have landed in the wrong chat (Phase 4)
+**Wrong:** switching chats aborts the answer in progress. My first version of the chat page
+then handled the abort like a click on Stop and added "the answer was stopped" (with the
+question) to the message list, which by then belonged to the newly opened chat.
+**Caught by:** re-reading the abort path before running it, tracing what `messages` holds
+at that moment.
+**Fix:** switching chats drops the reference to the running request before aborting it,
+and the abort handler only adds the stopped reply when its request is still the current
+one.

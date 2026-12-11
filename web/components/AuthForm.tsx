@@ -159,6 +159,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </div>
 
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+            {session.status === "signedOut" && session.notice && !formError ? (
+              <Notice tone="info">{session.notice}</Notice>
+            ) : null}
             {formError ? <Notice tone="error">{formError}</Notice> : null}
             <Field
               ref={emailInput}
