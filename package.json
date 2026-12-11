@@ -11,6 +11,7 @@
     "dev:db": "node scripts/ensure-db.mjs",
     "dev:db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-db.ps1 stop",
     "migrate": "pnpm --filter \"@docsays/api\" run migrate",
+    "eval": "node scripts/ensure-db.mjs && pnpm --filter \"@docsays/api\" run eval",
     "test": "node scripts/ensure-db.mjs && pnpm --filter \"@docsays/api\" run test",
     "typecheck": "pnpm -r run typecheck",
     "lint": "pnpm --filter \"@docsays/web\" run lint",

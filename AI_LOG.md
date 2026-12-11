@@ -178,3 +178,49 @@ migration a second time, and comparing checksums.
 **Fix:** restored 0006 byte for byte (checksum matches again) and put every later change in
 `0007_term_stems.sql`. Rule from now on: once a migration file exists while the dev server
 runs, treat it as applied.
+
+## 18. A deleted document's id stayed in chat history (Phase 4, found in Phase 5)
+**Wrong:** the delete trigger I wrote redacted citations and cited sentences, but a
+question limited to chosen documents keeps their ids in `messages.document_ids`, and
+nothing cleared them. After a delete, that id still existed in a row: invariant 5 says it
+must not. The Phase 4 deletion tests only looked in the tables I expected the id to be in.
+**Caught by:** reading every place a document id can be written while designing the
+Phase 5 deletion suite; the suite now searches every column of every table instead of a
+list, and fails without the fix.
+**Fix:** `0008_redact_scoped_questions.sql` (a new migration; 0004 untouched) makes the
+same trigger remove the id from those lists, with a GIN index for the lookup.
+
+## 19. The first Gate 1 recommendation was overfitted
+**Wrong:** the eval's first threshold search picked the pair that refused the most
+unanswerable questions while letting every answerable one through. On 28 questions the
+reranker happened to separate them, so it pushed the similarity floor to 0.9, which
+switches off the similarity path that D40 added because the reranker scores some real
+answers near zero.
+**Caught by:** reading the per-question score table before using the numbers.
+**Fix:** each floor is now set so that, on its own, it admits every answerable question
+less a margin (D46). The recommendation and the D40 measurements agree.
+
+## 20. A secret-scan pattern that could never match
+**Wrong:** I wrote the database-URL pattern for `git grep -E` with `\s`, which POSIX
+extended regular expressions do not support. It reported "none" for a pattern that should
+have matched the placeholder URLs in `.env.example`.
+**Caught by:** cross-checking the "none" against a file I knew contains such a URL.
+**Fix:** rewrote it with `[[:space:]]`; the hits are the two `change-me-...` placeholders.
+The exact values from `.env` (key and both passwords) were also searched for directly in
+every revision and commit message: none found.
+
+## 21. The quote check removed correct answers (Phase 3, found by the Phase 5 eval)
+**Wrong:** two mistakes in the Gate 2 number rule I wrote in Phase 3. First, `numbersIn`
+used a regular expression that backtracked on a figure with a unit glued on: "52p" did not
+match as a whole, so it matched "5", which no quote contains, and a correct mileage answer
+quoting the policy word for word was removed. Second, I tested the rule only on table rows
+whose figures carried their own meaning, so I never saw that a row's year lives in the
+header: "Nordics revenue was £48.6m in 2025" failed because "2025" is not in the row.
+Five of seven table questions were refused although the model had answered all of them
+correctly.
+**Caught by:** the first full eval run (13/20 answerable correct, tables 2/7) and the new
+`--trace` option, which printed each draft, each quote's verdict and the figures left
+unsupported.
+**Fix:** figures are read whole ("52p" is 52, "14.2p" is 14.2); a quoted row is read with
+its table's caption and header; and two common quoting shapes for tables are handled
+narrowly (D48). Unit tests cover each case and the cases that must still fail.

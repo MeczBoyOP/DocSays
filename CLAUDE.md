@@ -90,6 +90,8 @@ Free-only: Groq free tier for chat and vision, embeddings run locally in the API
 - `pnpm test` API tests against real Postgres
 - `pnpm run typecheck` all workspaces
 - `pnpm run migrate` apply migrations only
+- `pnpm run eval` answer-quality eval on `eval/fixtures` (own database; uses Groq if a key
+  is set, else retrieval and Gate 1 calibration only); report in `eval/results/latest.md`
 
 ---
 Provenance: no CLAUDE.md existed when work began on 2026-12-11. Claude drafted this file

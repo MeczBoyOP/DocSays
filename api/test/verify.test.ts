@@ -7,6 +7,7 @@ import { pickContext } from '../src/answer/answer.js';
 import { buildAnswerMessages, neutraliseTags, parseDraft, parseRewrite } from '../src/answer/prompt.js';
 import { fuseRanks, isOverviewQuestion, type Candidate } from '../src/answer/retrieve.js';
 import {
+  checkQuote,
   locateQuote,
   looksLikeInstruction,
   normalizeForMatch,
@@ -64,6 +65,82 @@ describe('normalisation', () => {
 
   it('finds standalone numbers, not parts of words', () => {
     expect(numbersIn('Revenue rose 4.5% to €1,250,000 in Q3 2024.')).toEqual(['4 5', '1 250 000', '2024']);
+  });
+
+  it('reads a figure with a unit glued on as the whole figure, never a piece of it', () => {
+    // Found by the eval: "52p" was read as "5", so a correct mileage answer was removed.
+    expect(numbersIn('Paid at 52p per mile, then 25p.')).toEqual(['52', '25']);
+    expect(numbersIn('A dividend of 14.2p, debt of £5m and 42,000 m2 of space.')).toEqual(['14 2', '5', '42 000']);
+    expect(numbersIn('The 3rd quarter, CO2e and scope 2.')).toEqual(['2']);
+  });
+});
+
+const REVENUE = source(
+  4,
+  'Revenue grew in every region.\n\nTable 2: Revenue by region (GBP m)\n| Region | 2024 | 2025 | Change |\n| --- | --- | --- | --- |\n| Ireland | 61.2 | 66.8 | 9.2% |\n| Nordics | 41.9 | 48.6 | 16.0% |\n| Total | 568.2 | 602.7 | 6.1% |',
+);
+
+describe('verifyDraft on tables', () => {
+  it('reads a quoted row with its header, where the year of each column is written', () => {
+    const result = verifyDraft(
+      draft([{ text: 'Revenue in the Nordics was £48.6m in 2025.', citations: [{ source: 4, quote: '| Nordics | 41.9 | 48.6 | 16.0% |' }] }]),
+      [REVENUE],
+    );
+    expect(result.status).toBe('verified');
+    expect(result.citations[0]!.quote).toBe('Nordics | 41.9 | 48.6 | 16.0%');
+  });
+
+  it('still removes a figure that is in neither the row, its header nor its caption', () => {
+    for (const text of ['Revenue in the Nordics was £48.6m in 2023.', 'Revenue in the Nordics was £66.8m in 2025.']) {
+      const result = verifyDraft(draft([{ text, citations: [{ source: 4, quote: 'Nordics | 41.9 | 48.6 | 16.0%' }] }]), [REVENUE]);
+      expect(result.status, text).toBe('not_found');
+    }
+  });
+
+  it('gives a sentence quoting prose above a table nothing from the table’s header', () => {
+    const result = verifyDraft(
+      draft([{ text: 'Revenue grew in every region in 2025.', citations: [{ source: 4, quote: 'Revenue grew in every region' }] }]),
+      [REVENUE],
+    );
+    expect(result.status).toBe('not_found');
+  });
+
+  it('lets a single cell found once in a table stand for its row', () => {
+    const result = verifyDraft(
+      draft([{ text: 'Nordics revenue was 48.6 in 2025.', citations: [{ source: 4, quote: '48.6' }] }]),
+      [REVENUE],
+    );
+    expect(result.status).toBe('verified');
+    expect(result.citations[0]!.quote).toBe('| Nordics | 41.9 | 48.6 | 16.0% |');
+  });
+
+  it('accepts a header, separator and row quoted together, keeping only the row', () => {
+    // Found by the eval: the model joined the header to a row with another row between.
+    const quote = '| Region | 2024 | 2025 | Change |\n| --- | --- | --- | --- |\n| Nordics | 41.9 | 48.6 | 16.0% |';
+    const result = verifyDraft(draft([{ text: 'Nordics revenue was 48.6 in 2025.', citations: [{ source: 4, quote }] }]), [REVENUE]);
+    expect(result.status).toBe('verified');
+    expect(result.citations[0]!.quote).toBe('Nordics | 41.9 | 48.6 | 16.0%');
+  });
+
+  it('rejects joined table lines that are not one header and one row of the same table', () => {
+    for (const quote of [
+      '| Ireland | 61.2 | 66.8 | 9.2% |\n| Total | 568.2 | 602.7 | 6.1% |',
+      '| Region | 2023 | 2025 | Change |\n| Nordics | 41.9 | 48.6 | 16.0% |',
+      '| Region | 2024 | 2025 | Change |\n| Nordics | 41.9 | 50.0 | 16.0% |',
+    ]) {
+      expect(checkQuote(REVENUE.content, quote), quote).toEqual({ ok: false, reason: 'not_in_passage' });
+    }
+  });
+
+  it('rejects a short quote that is not in a table, or is in it more than once', () => {
+    const twice = source(5, '| Site | Opened | Closed |\n| --- | --- | --- |\n| Leeds | 2019 | 2025 |\n| Hull | 2025 | - |');
+    for (const [quote, sources] of [
+      ['2025', [twice]],
+      ['every', [REVENUE]],
+    ] as const) {
+      const result = verifyDraft(draft([{ text: 'A site closed in 2025.', citations: [{ source: sources[0].id, quote }] }]), [...sources]);
+      expect(result.status, quote).toBe('not_found');
+    }
   });
 });
 

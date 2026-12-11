@@ -52,8 +52,8 @@ const envSchema = z.object({
   GROQ_VISION_MODEL: z.string().min(1).default('qwen/qwen3.8-27b'),
   GROQ_CHAT_FALLBACK_MODELS: z.string().default('qwen/qwen3.8-27b,openai/gpt-oss-20b'),
   RERANKER_MODEL: z.string().min(1).default('Xenova/ms-marco-MiniLM-L-6-v2'),
-  ANSWER_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(0.25),
-  ANSWER_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.2),
+  ANSWER_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(0.31),
+  ANSWER_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.75),
   ANSWER_CONTEXT_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(0.2),
   ANSWER_CONTEXT_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.02),
   ANSWER_CONTEXT_CHUNKS: z.coerce.number().int().min(1).max(12).default(5),
@@ -115,7 +115,7 @@ export interface Config {
      * Gate 1 (CLAUDE.md invariant 3): unless some passage reaches minSimilarity (embedding
      * cosine) or minRelevance (reranker), the reply is "I couldn't find this in your
      * documents" and no answering model is called. Questions about a document as a whole
-     * pass when it has passages. Calibrated by `pnpm run eval`; provisional until then.
+     * pass when it has passages. Calibrated by `pnpm run eval` (DECISIONS D46).
      */
     minSimilarity: number;
     minRelevance: number;

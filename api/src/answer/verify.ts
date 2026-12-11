@@ -4,9 +4,10 @@
  *
  * For every sentence of a draft answer, each citation must name a passage that was really
  * given to the model, and its quote must appear word for word in that passage (ignoring
- * case, spacing and punctuation). A quote must be long enough to mean something, and every
- * number in the sentence must appear in one of its checked quotes, so a real quote cannot
- * be used to dress up a made-up figure. A quote from a line written as instructions to an
+ * case, spacing and punctuation). A quote must be long enough to mean something (a single
+ * table cell stands for its row), and every number in the sentence must appear in one of
+ * its checked quotes (for a table row, or in that table's caption and header), so a real
+ * quote cannot be used to dress up a made-up figure. A quote from a line written as instructions to an
  * AI is not evidence and fails too. A citation that fails is dropped; a sentence left with
  * none is removed. The model's own claim of support is never trusted.
  */
@@ -168,10 +169,19 @@ function enclosingLine(passage: string, start: number, end: number): string {
   return passage.slice(from, to === -1 ? passage.length : to);
 }
 
-/** Standalone numbers in a sentence (not parts of words such as Q3 or 3rd), normalised. */
+/**
+ * The figures a text states, normalised ("3,910" -> "3 910"). A figure with a unit glued
+ * on counts as its digits ("52p" -> "52", "£5m" -> "5"). Digits inside a word (Q3, CO2e,
+ * m2) and ordinals (3rd) are not figures. Each figure is read whole: "52p" is never "5".
+ */
 export function numbersIn(text: string): string[] {
-  const found = text.match(/(?<![\p{L}\p{N}])\d[\d.,]*(?![\p{L}])/gu) ?? [];
-  return found.map((raw) => normalizeForMatch(raw.replace(/[.,]+$/, ''))).filter((n) => n.length > 0);
+  const out: string[] = [];
+  for (const match of text.matchAll(/(?<![\p{L}\p{N}.,])(\d[\d.,]*)(\p{L}*)/gu)) {
+    if (/^(st|nd|rd|th)$/iu.test(match[2]!)) continue;
+    const number = normalizeForMatch(match[1]!.replace(/[.,]+$/, ''));
+    if (number.length > 0) out.push(number);
+  }
+  return out;
 }
 
 function quoteIsMeaningful(quote: string): boolean {
@@ -179,9 +189,110 @@ function quoteIsMeaningful(quote: string): boolean {
   return normalized.length >= MIN_QUOTE_CHARS && normalized.split(' ').length >= MIN_QUOTE_WORDS;
 }
 
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_SEPARATOR = /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/;
+
+/** Start and end of the line of `passage` that holds `at`. */
+function lineAround(passage: string, at: number): { start: number; end: number } {
+  const start = passage.lastIndexOf('\n', at - 1) + 1;
+  const next = passage.indexOf('\n', at);
+  return { start, end: next === -1 ? passage.length : next };
+}
+
+/**
+ * For a span inside a table's body row: the table's caption and header row, which say
+ * what the row's figures are ("2025", "GBP m"). Every table chunk repeats them above a
+ * `| --- |` line (ingest/chunk.ts). Null if the span is not in a body row.
+ */
+function tableHeading(passage: string, at: number): string | null {
+  const lines = passage.split('\n');
+  let offset = 0;
+  let index = 0;
+  while (index < lines.length - 1 && offset + lines[index]!.length < at) {
+    offset += lines[index]!.length + 1;
+    index += 1;
+  }
+  if (!TABLE_ROW.test(lines[index]!) || TABLE_SEPARATOR.test(lines[index]!)) return null;
+  for (let i = index - 1; i >= 1; i -= 1) {
+    if (!TABLE_ROW.test(lines[i]!)) return null;
+    if (TABLE_SEPARATOR.test(lines[i]!)) {
+      const caption = i >= 2 && lines[i - 2]!.trim() && !TABLE_ROW.test(lines[i - 2]!) ? lines[i - 2]! : '';
+      return `${caption}\n${lines[i - 1]!}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * A quote too short to mean anything on its own ("5.1") that occurs exactly once in the
+ * passage, inside a table row, stands for that row: the row is the document's own words
+ * and says what the cell is. Anywhere else, a short quote still fails.
+ */
+function widenTableCell(passage: string, quote: string): { start: number; end: number } | null {
+  const span = findQuote(passage, quote);
+  if (!span) return null;
+  const { normalized } = normalizeWithMap(passage);
+  const wanted = normalizeForMatch(quote);
+  const first = findWhole(normalized, wanted);
+  if (first === -1 || findWhole(normalized.slice(first + 1), wanted) !== -1) return null;
+  const row = lineAround(passage, span.start);
+  if (!TABLE_ROW.test(passage.slice(row.start, row.end)) || row.end < span.end) return null;
+  return row;
+}
+
+/**
+ * Models often quote a table fact as its header row, the `| --- |` line and the row, even
+ * when other rows sit between them in the document. Accepted only in that shape: every
+ * line must be in the passage, exactly one of them a body row of a table, the others that
+ * table's header or separator. The body row alone becomes the quote; the header is read
+ * with it anyway (tableHeading).
+ */
+function headerAndRow(passage: string, quote: string): { start: number; end: number } | null {
+  const lines = quote
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !TABLE_SEPARATOR.test(line));
+  if (lines.length < 2 || !lines.every((line) => TABLE_ROW.test(line))) return null;
+  const spans = lines.map((line) => findQuote(passage, line));
+  if (spans.some((span) => span === null)) return null;
+  const rows = spans.filter((span) => tableHeading(passage, span!.start) !== null);
+  if (rows.length !== 1) return null;
+  const row = rows[0]!;
+  const heading = tableHeading(passage, row.start)!;
+  const headingWords = normalizeForMatch(heading);
+  const others = lines.filter((_, i) => spans[i] !== row);
+  return others.every((line) => findWhole(headingWords, normalizeForMatch(line)) !== -1) ? row : null;
+}
+
 /** Removes [n] markers the model may have written into the text itself. */
 function cleanSentence(text: string): string {
   return text.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export type QuoteCheck =
+  | { ok: true; quote: string; heading: string | null }
+  | { ok: false; reason: 'too_short' | 'not_in_passage' | 'instruction' };
+
+/**
+ * One citation's quote checked against the passage it names. On success, `quote` is the
+ * passage's own text, and `heading` the caption and header of the table it is in (if any).
+ */
+export function checkQuote(passage: string, rawQuote: unknown): QuoteCheck {
+  const quote = typeof rawQuote === 'string' ? rawQuote.slice(0, MAX_QUOTE_CHARS) : '';
+  const meaningful = quoteIsMeaningful(quote);
+  const span = meaningful ? (findQuote(passage, quote) ?? headerAndRow(passage, quote)) : widenTableCell(passage, quote);
+  if (span === null) return { ok: false, reason: meaningful ? 'not_in_passage' : 'too_short' };
+  if (looksLikeInstruction(enclosingLine(passage, span.start, span.end))) return { ok: false, reason: 'instruction' };
+  return { ok: true, quote: passage.slice(span.start, span.end), heading: tableHeading(passage, span.start) };
+}
+
+/**
+ * The figures a set of checked quotes can vouch for. A quoted table row is read with its
+ * table's caption and header row, where the year or unit of each column is written
+ * ("Nordics | 41.9 | 48.6" is revenue in 2024 and 2025, in GBP m).
+ */
+export function supportedNumbers(checked: { quote: string; heading: string | null }[]): Set<string> {
+  return new Set(checked.flatMap((k) => [...numbersIn(k.quote), ...(k.heading ? numbersIn(k.heading) : [])]));
 }
 
 export function verifyDraft(draft: Draft, sources: Source[]): VerifiedAnswer {
@@ -198,20 +309,19 @@ export function verifyDraft(draft: Draft, sources: Source[]): VerifiedAnswer {
   for (const sentence of drafted) {
     const text = cleanSentence(sentence.text);
     if (text.length === 0) continue;
-    const kept: { source: Source; quote: string }[] = [];
+    const kept: { source: Source; quote: string; heading: string | null }[] = [];
     for (const citation of sentence.citations) {
       const source = byId.get(citation.source);
-      const quote = typeof citation.quote === 'string' ? citation.quote.slice(0, MAX_QUOTE_CHARS) : '';
-      const span = source && quoteIsMeaningful(quote) ? findQuote(source.content, quote) : null;
-      if (!source || span === null || looksLikeInstruction(enclosingLine(source.content, span.start, span.end))) {
+      const check = source ? checkQuote(source.content, citation.quote) : null;
+      if (!source || !check?.ok) {
         removedCitations += 1;
         continue;
       }
-      kept.push({ source, quote: source.content.slice(span.start, span.end) });
+      kept.push({ source, quote: check.quote, heading: check.heading });
     }
     // Every number the sentence states must be in what it quotes.
-    const quoted = kept.map((k) => normalizeForMatch(k.quote));
-    const numbersSupported = numbersIn(text).every((number) => quoted.some((q) => findWhole(q, number) !== -1));
+    const supported = supportedNumbers(kept);
+    const numbersSupported = numbersIn(text).every((number) => supported.has(number));
     if (kept.length === 0 || !numbersSupported) {
       removedSentences += 1;
       removedCitations += numbersSupported ? 0 : kept.length;

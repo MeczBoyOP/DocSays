@@ -9,6 +9,8 @@
     "build": "tsup",
     "migrate": "tsx src/db/migrate-cli.ts",
     "models": "tsx scripts/fetch-models.ts",
+    "eval": "tsx scripts/eval.ts",
+    "eval:fixtures": "tsx scripts/eval-fixtures.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json"

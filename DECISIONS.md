@@ -340,5 +340,92 @@ docked. The sidebar folds to a rail of icons on desktops (the choice is remember
 becomes a drawer on phones, which keep their tab bar. The frame is a route-group layout, so
 it stays mounted between pages and the chat list loads once.
 
+**D44. Isolation is proved over HTTP as well as in the database.** `rls.test.ts` shows the
+database refuses; `isolation.test.ts` shows no route opens a way around it. A second user,
+with documents and a chat of his own, tries every route with every id of the first user's
+he could know or guess: document, current, replaced and failed version, chat and message
+ids, in upper case, swapped between routes (a version id where a document id goes), mixed
+with his own ids, and as the scope of a question. Each refusal must be a 404 whose body,
+apart from its request id, and whose length match the 404 for an id that never existed, so
+the response says nothing about existence. Uploading the first user's exact file under the
+same name must succeed (the duplicate and name checks are per user). His own questions
+must show the model only his passages, and spelling help must use only his words. Finally
+the first user's data must be byte for byte as before, and the routes he was refused must
+work for her, so a 404 cannot come from a broken route.
+
+**D45. Deletion is checked by searching everywhere, not by listing places.** The deletion
+suite reads the catalogue and searches every column of every table of every type that can
+hold an id or text (uuid, uuid[], text, varchar, json, jsonb, bytea) for each deleted id
+(document, every version, every passage) and for a marker phrase that occurs only in the
+deleted file. It first proves the sweep finds all of them before the delete, so an empty
+result afterwards means something. It covers a document with a replaced, a current and a
+queued version, cited in a chat and used as a question's scope; a delete during
+processing; a chat delete; and an account delete (also searching for the email). Stored
+files are `bytea` rows, so the same sweep covers them, and a test fails if any code in the
+API gains a way to write to disk. Writing the suite found a real gap (AI_LOG 18):
+`messages.document_ids` kept the deleted id. Migration 0008 removes it in the same delete
+trigger, so a question that was limited to a deleted document now reads as asked of all
+documents; that is the only honest record left once the document is gone. Dead tuples
+stay in PostgreSQL's files until autovacuum reclaims them; they are unreachable through
+any query, and reclaiming them is the database's job, not the application's.
+
+**D46. Gate 1 thresholds come from the eval: similarity 0.31 or relevance 0.75.** Each
+floor is set so that, on its own, it still admits every answerable eval question, less a
+margin (0.03 similarity, 0.05 relevance): the lowest answerable similarity was 0.345 and
+the lowest answerable reranker score 0.826. Either signal can then fail on a passage
+without a real answer being refused, which matters because the reranker scores some long
+passages near zero (D40). A search for the pair that refused the most unanswerable
+questions was tried and rejected as overfitted (AI_LOG 19). The floors agree with D40's
+separate measurements on the brief (lowest real answer 0.373 similarity; unrelated
+questions at most 0.21). Gate 1 is a floor, not the judge of near misses: unanswerable
+questions on the documents' own topics pass it, and the model's "not found" and the quote
+check handle those. Tests keep their own fixed thresholds, so changing these defaults
+cannot hide a test failure.
+
+**D47. The eval runs the real pipeline on documents you can open.** `pnpm run eval` uses a
+database of its own (`docsays_eval`, rebuilt from the migrations each run), the real
+parser, chunker, local embedder and reranker, the real API routes and the configured free
+Groq models. The fixtures are in `eval/fixtures`: an 11-page annual report PDF with seven
+tables (built by `eval:fixtures` from positioned text, as an exported report is), a travel
+policy in two versions with four changed figures, and supplier rules with three planted
+instructions to the model. `eval/questions.json` holds 28 questions: text, table only,
+version-sensitive, injection and unanswerable, each with the figures an answer must and
+must not contain and the evidence a citation must quote. It reports answer correctness,
+citation accuracy (right document, right version, quote contains the evidence) and the
+correct-refusal rate, and writes `eval/results/latest.md`. Without a Groq key it still
+runs the retrieval pass and the Gate 1 calibration. Ingestion in the eval calls no model
+(summaries are not measured), and vision is off: the tables have a text layer.
+Results on 2026-12-11 (openai/gpt-oss-120b, after the D48 fixes): answer correctness 19/20,
+correct refusals 8/8 (one at Gate 1, seven by the model), citation accuracy 19/20, the
+evidence passage sent to the model for 19/20, and both planted injections on answerable
+questions ignored (the real 45 days and £5m/£10m were given). The one wrong answer is the
+retrieval miss in D48. The one citation scored inaccurate is a real, relevant table row
+("Dunmore | 12,300 | 2006 | Closed Sept 2025") that supports the date in the answer but not
+the cause the grader looks for; the grader was left as it was rather than loosened after
+seeing results. Before D48 the same run scored 13/20, with tables at 2/7.
+`pnpm run eval -- --trace=<ids>` shows, for chosen questions, where the evidence passage
+ranked, the passages sent, the model's draft and why the quote check kept or removed each
+sentence; that is how the problems in D48 were found.
+
+**D48. The quote check reads a table row with its header.** The first full eval answered
+13 of 20 answerable questions, and table questions only 2 of 7. Tracing them showed the
+model had answered correctly every time and the quote check had removed the answer. A
+table row does not say which column is which: "| Nordics | 41.9 | 48.6 |" is revenue in
+2024 and 2025 only because the header says so, so a sentence saying "in 2025" failed the
+rule that every figure must be in a quote. Three changes, each narrow:
+(1) a quoted body row is read with its table's caption and header row (every table chunk
+repeats them; see `api/src/ingest/chunk.ts`), and figures there count as supported, figures elsewhere in the
+table still do not; (2) a one-cell quote ("5.1") that occurs once in the passage, inside a
+table row, stands for that row, and the row becomes the quote shown; (3) a quote that
+joins the header, the `| --- |` line and one row, with other rows between them in the
+document, is accepted only in that exact shape, and only the row is kept. The prompt now
+also asks for whole rows. The cost is known: a sentence can pair a figure with the wrong
+column's year and still pass, which the check could not catch before either (it never
+knew columns). A figure-reading bug was fixed with it (AI_LOG 21). One miss is retrieval,
+not checking: "how many business customers" ranks the right passage 11th of 20 with both
+the embedder and the reranker, so it is never sent; the eval reports this separately as
+"a passage with the evidence among those the model reads", rather than hiding it behind
+the looser "right document in the top 5".
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).
