@@ -475,5 +475,26 @@ opening a source closes the documents and the other way round. Cost: passages sh
 little overlap at their edges, so the reader repeats a sentence now and then; it is labelled
 as what DocSays read, not as the original.
 
+**D53. Faster reading: sorted embedding, page images in parallel, a grace for tables.** A 142-page PDF (IRS Publication 17, 1,735 chunks) took about six minutes before it could be
+asked. Measured on the development machine: parsing 6.5 s; embedding ~120 ms a chunk
+(~3.5 min); and the vision step, where each table page costs 2.5-4.5K of the free plan's 8K
+tokens a minute, so from the third page on Groq makes us wait (one page: 25 s, almost all
+of it waiting), about 3-4 min for ten pages, all before embedding began. Changes:
+(1) chunks are embedded shortest first in batches of 8, so little padding is computed:
+~51 ms a chunk, identical vectors (8-bit weights were tried and gave no speed-up on this
+CPU, so the model is unchanged); (2) the PDF's own text is embedded and stored while page
+images are with the vision model, and the summary is written meanwhile; if the images
+change the text, the stored chunks are replaced and only changed chunks are embedded again;
+(3) scanned pages are always waited for, but table pages get `VISION_GRACE_SECONDS`
+(default 20) once the text is embedded; pages not read by then keep the PDF's own text.
+Cost: on a table-heavy document fewer pages may be read from images than before, so a
+table's layout can come from the text layer. Nothing changes what is searchable before the
+switch (invariant 4): chunks of a version in progress were already stored as they were
+embedded and stay invisible until it is current.
+
+**D54. No "Ask" item in the sidebar.** "New chat" and the list of chats already lead to the chat, so the sidebar's Workspace
+group keeps only Documents (owner's call). The phone tab bar keeps Ask and Documents: on a
+phone it is the only always-visible way back to the chat.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

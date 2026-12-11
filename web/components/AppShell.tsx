@@ -477,7 +477,8 @@ function Sidebar({
           <SectionHeading id={`${idPrefix}-workspace`} label="Workspace" open={open.workspace} onToggle={() => toggle("workspace")} />
         )}
         <ul id={`${idPrefix}-workspace`} hidden={!collapsed && !open.workspace} className="mt-1 flex flex-col gap-1">
-          {NAV.map((item) => {
+          {/* No "Ask" here: "New chat" above and the chats below already lead to the chat. */}
+          {NAV.filter((item) => item.section !== "chat").map((item) => {
             const current = item.section === active;
             const ItemIcon = item.icon;
             return (
