@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { ThemeToggle } from "./ThemeToggle";
 import { Button, Field, FullPageStatus, Notice, Spinner } from "./ui";
 import { Wordmark } from "./Wordmark";
 
@@ -135,14 +136,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   return (
-    <main className="mx-auto grid w-full max-w-6xl flex-1 items-stretch gap-6 p-4 sm:p-6 lg:grid-cols-2 lg:gap-10 lg:p-10">
-      <section className="order-2 flex flex-col justify-between gap-10 rounded-panel bg-cream p-8 sm:p-10 lg:order-1 lg:p-12">
+    <main className="mx-auto grid w-full max-w-7xl flex-1 items-stretch gap-6 px-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-6 lg:grid-cols-2 lg:gap-10 lg:p-10">
+      {/* On phones the screen is the form alone, like an app's sign-in screen. */}
+      <section className="bg-desk flex flex-col justify-between gap-10 rounded-panel p-8 ring-1 ring-brand/10 max-lg:hidden lg:p-12">
         <p className="font-display text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">
-          Answers from your documents, <span className="text-brand">with the proof attached.</span>
+          Answers from your documents, with the proof attached.
         </p>
         <ul className="flex flex-col gap-5">
           {PROMISES.map((promise) => (
-            <li key={promise.title} className="border-t border-ink/15 pt-4">
+            <li key={promise.title} className="relative pt-4">
+              <span aria-hidden="true" className="bg-brand-gradient absolute inset-x-0 top-0 h-0.5 rounded-pill" />
               <p className="font-display text-base font-semibold text-ink">{promise.title}</p>
               <p className="mt-1 text-sm leading-relaxed text-muted">{promise.body}</p>
             </li>
@@ -150,9 +153,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </ul>
       </section>
 
-      <section className="order-1 flex flex-col justify-center lg:order-2">
+      <section className="flex flex-col justify-center">
         <div className="mx-auto flex w-full max-w-sm flex-col gap-8 py-6">
-          <Wordmark href="/" />
+          <div className="flex items-center justify-between">
+            <Wordmark href="/" />
+            <ThemeToggle />
+          </div>
           <div className="flex flex-col gap-2">
             <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">{copy.title}</h1>
             <p className="text-muted">{copy.lead}</p>

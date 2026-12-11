@@ -53,7 +53,7 @@ function ScopePicker({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex min-h-9 max-w-[16rem] items-center gap-1.5 rounded-pill border border-line bg-white px-3 text-xs font-semibold hover:border-ink"
+        className="inline-flex min-h-9 max-w-[16rem] items-center gap-1.5 rounded-pill border border-line bg-paper px-3 text-xs font-semibold hover:border-ink"
       >
         <span className="text-muted">Search in:</span>
         <span className="truncate">{label}</span>
@@ -62,7 +62,7 @@ function ScopePicker({
       {open ? (
         <div
           id={panelId}
-          className="absolute bottom-full left-0 z-30 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-card border border-line bg-white p-3 shadow-xl"
+          className="absolute bottom-full left-0 z-30 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-card border border-line bg-paper p-3 shadow-xl"
         >
           <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto">
             <legend className="mb-2 text-sm font-semibold">Which documents should this question search?</legend>
@@ -133,7 +133,7 @@ export function Composer({
   return (
     <form
       onSubmit={submit}
-      className="flex flex-col gap-2 rounded-panel border border-line bg-white p-3 shadow-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20"
+      className="flex flex-col gap-2 rounded-panel border border-line bg-paper p-3 shadow-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20"
     >
       <label htmlFor="question" className="sr-only">
         Your question
@@ -152,8 +152,12 @@ export function Composer({
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ScopePicker documents={documents} scope={scope} onChange={onScope} />
-        <div className="flex items-center gap-3">
-          <span id={hintId} className={`text-xs ${tooLong ? "font-medium text-danger" : "text-muted"}`}>
+        <div className="ml-auto flex items-center gap-3">
+          {/* Touch keyboards have no Shift+Enter: the hint stays for screen readers only. */}
+          <span
+            id={hintId}
+            className={`text-xs ${tooLong ? "font-medium text-danger" : "text-muted pointer-coarse:sr-only max-sm:sr-only"}`}
+          >
             {tooLong
               ? `Too long: ${draft.length.toLocaleString()} of ${QUESTION_MAX_LENGTH.toLocaleString()} characters`
               : "Enter to send · Shift+Enter for a new line"}

@@ -41,7 +41,7 @@ function CitationChip({
   const look = citation.redacted
     ? "bg-line text-muted"
     : selected
-      ? "bg-brand text-white"
+      ? "bg-brand text-on-brand"
       : citation.outdated
         ? "bg-coral/15 text-ink hover:bg-coral/25"
         : "bg-brand/10 text-brand hover:bg-brand/20";

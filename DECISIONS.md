@@ -316,5 +316,19 @@ wrong correction can cost recall but cannot put words in the user's mouth. The u
 download, and could correct towards words the documents do not contain. When a follow-up
 is rewritten by the LLM anyway, it is also asked to fix obvious spelling.
 
+**D43. Light and dark themes, an app shell on phones, and rem everywhere.** The theme is a
+choice (Light, Dark, Match system) stored in the browser only (`localStorage`), not on
+the account: it is a display setting, and keeping it off the server keeps the user table
+narrow. A tiny inline script sets the `dark` class before first paint, so there is no flash.
+Colours that change with the theme are CSS variables mapped into Tailwind; the drawn
+handbook page stays white paper in both themes, because it is a picture of a printed page.
+Below 768px the app is laid out like a phone app rather than a shrunk website: a slim top
+bar, a fixed bottom tab bar (Ask, Documents, Settings) that respects the home-indicator
+safe area, dialogs that open as bottom sheets, and the question box docked above the tab
+bar. Sizes are in rem so the interface follows the reader's text size. The hero picture is
+drawn in one unit that scales with the screen's width and height, so on a MacBook Air
+(about 1280×690 to 1470×835 of browser space) the headline, both buttons and the whole
+picture fit on the first screen; on phones the picture keeps full size and stacks below.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

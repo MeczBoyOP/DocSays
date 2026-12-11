@@ -1,30 +1,97 @@
 @import "tailwindcss";
 
+/* Dark mode follows the `dark` class on <html>, set before first paint by the script in
+   the root layout (the visitor's choice, or their system setting). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Design tokens. The palette and type pairing echo the ViralLens site
    (white and cream surfaces, ink text, a strong blue, large rounding)
-   without reusing its exact values, logo or layouts. */
+   without reusing its exact values, logo or layouts. Colours that change with the theme
+   are variables, set below for light and dark. */
 @theme {
-  --color-ink: #17171c;
-  --color-muted: #5b5b66;
-  --color-cream: #fff8ec;
-  --color-line: #dcdcdc;
-  --color-brand: #1d24f0;
-  --color-brand-deep: #2a0fb8;
+  --color-indigo: #1d24f0;
   --color-violet: #7a33e6;
   --color-coral: #f9603f;
   /* Highlighter yellow: how a quote looks marked on the page it came from. */
   --color-marker: #ffef5c;
   --color-paper-edge: #e7e2d6;
-  --color-danger: #b42318;
-  --color-success: #0b6b43;
 
-  --radius-input: 12px;
-  --radius-card: 16px;
-  --radius-panel: 32px;
-  --radius-pill: 999px;
+  /* Everything is sized in rem, so the whole interface follows the reader's text size. */
+  --radius-input: 0.75rem;
+  --radius-card: 1rem;
+  --radius-panel: 2rem;
+  --radius-pill: 999rem;
+}
+
+/* The landing page's drawn pictures are measured in one unit, --art, so a whole picture
+   can be scaled as one. It is 1rem unless a picture is told to fit the screen. */
+:root {
+  --art: 1rem;
+}
+
+:root,
+.light-scope {
+  --ink: #17171c;
+  --muted: #5b5b66;
+  --paper: #ffffff;
+  --cream: #fff8ec;
+  --line: #dcdcdc;
+  --brand: #1d24f0;
+  --brand-deep: #2a0fb8;
+  --on-brand: #ffffff;
+  --danger: #b42318;
+  --success: #0b6b43;
+  /* Gradient surfaces. */
+  --desk-a: #e6e9ff;
+  --desk-b: #efe3ff;
+  --desk-c: #ffe5da;
+  --desk-base: #f6f5ff;
+  --tint-a: #f2f3ff;
+  --tint-b: #f8f1ff;
+  --tint-c: #fff3ee;
+  --glow: 1;
+  color-scheme: light;
+}
+
+.dark {
+  --ink: #ecebf6;
+  --muted: #a4a3b8;
+  --paper: #0d0c18;
+  --cream: #1a1930;
+  --line: #2d2c46;
+  --brand: #8f94ff;
+  --brand-deep: #b3b6ff;
+  --on-brand: #0d0c18;
+  --danger: #ff8a7a;
+  --success: #4fd69a;
+  --desk-a: #1d2160;
+  --desk-b: #2c1a55;
+  --desk-c: #3a1d28;
+  --desk-base: #14132a;
+  --tint-a: #16163a;
+  --tint-b: #1d1738;
+  --tint-c: #24171f;
+  --glow: 1.6;
+  color-scheme: dark;
+}
+
+/* The drawn paper page stays paper in both themes. */
+.light-scope {
+  color: var(--ink);
 }
 
 @theme inline {
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-paper: var(--paper);
+  --color-cream: var(--cream);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-on-brand: var(--on-brand);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-be-vietnam), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   /* Only for the drawn document pages on the landing page: other people's text, set apart. */
@@ -32,14 +99,30 @@
 }
 
 body {
-  background: #ffffff;
-  color: var(--color-ink);
+  background: var(--paper);
+  color: var(--ink);
 }
 
 /* One visible focus style everywhere, for keyboard users. */
 :focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+  outline: 0.125rem solid var(--color-brand);
+  outline-offset: 0.125rem;
+}
+
+/* Text inside a drawn picture: text-art-12 is 12/16 of the picture's unit. */
+@utility text-art-* {
+  font-size: calc(var(--art) * --value(number) / 16);
+}
+
+/* Spacing utilities (p-4, mt-2, max-w-116 ...) inside a picture follow its unit too. */
+@utility art-spacing {
+  --spacing: calc(var(--art) * 0.25);
+}
+
+/* The hero picture beside the headline: as large as the width allows, and short enough
+   that the whole first screen fits a laptop (40 units tall, the header and padding above). */
+@utility art-fit-screen {
+  --art: clamp(0.75rem, min(1.3vw, calc((100svh - 9rem) / 40)), 1rem);
 }
 
 /* Gradients, built only from the brand's blue, indigo, violet and coral. */
@@ -56,22 +139,27 @@ body {
 /* A soft wash of light behind the top of the landing page. */
 @utility hero-glow {
   background:
-    radial-gradient(42rem 26rem at 12% 8%, rgb(29 36 240 / 0.18), transparent 70%),
-    radial-gradient(36rem 24rem at 88% 18%, rgb(122 51 230 / 0.2), transparent 70%),
-    radial-gradient(30rem 20rem at 70% 62%, rgb(249 96 63 / 0.14), transparent 70%);
+    radial-gradient(42rem 26rem at 12% 8%, rgb(29 36 240 / calc(0.18 * var(--glow))), transparent 70%),
+    radial-gradient(36rem 24rem at 88% 18%, rgb(122 51 230 / calc(0.2 * var(--glow))), transparent 70%),
+    radial-gradient(30rem 20rem at 70% 62%, rgb(249 96 63 / calc(0.14 * var(--glow))), transparent 70%);
 }
 
 /* The surface the drawn documents lie on. */
 @utility bg-desk {
   background:
-    radial-gradient(120% 90% at 0% 0%, #e6e9ff 0%, transparent 55%),
-    radial-gradient(90% 80% at 100% 0%, #efe3ff 0%, transparent 60%),
-    radial-gradient(80% 70% at 85% 100%, #ffe5da 0%, transparent 60%),
-    #f6f5ff;
+    radial-gradient(120% 90% at 0% 0%, var(--desk-a) 0%, transparent 55%),
+    radial-gradient(90% 80% at 100% 0%, var(--desk-b) 0%, transparent 60%),
+    radial-gradient(80% 70% at 85% 100%, var(--desk-c) 0%, transparent 60%),
+    var(--desk-base);
 }
 
 @utility bg-tint {
-  background: linear-gradient(155deg, #f2f3ff 0%, #f8f1ff 55%, #fff3ee 100%);
+  background: linear-gradient(155deg, var(--tint-a) 0%, var(--tint-b) 55%, var(--tint-c) 100%);
+}
+
+/* Room for the phone tab bar and the home indicator below it. */
+@utility pb-tabbar {
+  padding-bottom: calc(4.25rem + env(safe-area-inset-bottom));
 }
 
 @utility bg-cta {

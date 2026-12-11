@@ -371,7 +371,7 @@ export function Documents() {
               <Button variant="secondary" disabled={deleting} onClick={() => setToDelete(null)}>
                 Cancel
               </Button>
-              <Button busy={deleting} className="bg-danger hover:bg-danger/90" onClick={() => void confirmDelete()}>
+              <Button variant="danger" busy={deleting} onClick={() => void confirmDelete()}>
                 {deleting ? "Deleting" : "Delete document"}
               </Button>
             </div>
@@ -457,7 +457,7 @@ function DocumentCard({
   const shown = current ?? pending;
 
   return (
-    <article className="flex h-full flex-col gap-3 rounded-card border border-line bg-white p-5">
+    <article className="flex h-full flex-col gap-3 rounded-card border border-line bg-paper p-5">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="min-w-0 wrap-break-word font-display text-lg font-semibold">{document.name}</h2>
         {shown ? <StatusBadge version={shown} /> : null}

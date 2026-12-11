@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     "Upload your own PDFs and Word files, ask questions, and get answers where every sentence carries the exact words it came from.",
 };
 
-const container = "mx-auto w-full max-w-[76rem] px-5 sm:px-8";
+const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
 
 const REFUSALS = [
   {
@@ -82,12 +82,12 @@ const PROMISES = [
   },
 ];
 
-const pill = "inline-flex min-h-12 items-center justify-center rounded-pill px-6 text-[15px] font-semibold transition-colors";
+const pill = "inline-flex min-h-12 items-center justify-center rounded-pill px-6 text-[0.9375rem] font-semibold transition-colors";
 
 export default function LandingPage() {
   return (
     <div className={`${documentSerif.variable} relative isolate flex flex-1 flex-col overflow-x-clip`}>
-      <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-[64rem]" />
+      <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-256" />
       <header className={`${container} flex items-center justify-between gap-4 py-5`}>
         <Wordmark />
         <HeaderActions />
@@ -95,14 +95,14 @@ export default function LandingPage() {
 
       <main className="flex-1">
         {/* Hero: the claim, then the proof as a picture. */}
-        <section className={`${container} pt-8 sm:pt-14`}>
-          <h1 className="max-w-[15ch] font-display text-[clamp(2.6rem,6.6vw,5.6rem)] font-semibold leading-[0.98] tracking-[-0.035em] text-ink">
-            Ask your documents. Check every answer against the page.
-          </h1>
-
-          <div className="mt-10 grid gap-10 lg:mt-14 lg:grid-cols-12 lg:gap-8">
-            <div className="flex flex-col gap-7 lg:col-span-4 lg:pt-4">
-              <p className="max-w-[38ch] text-lg leading-relaxed text-muted">
+        {/* On a laptop the whole first screen fits: picture, headline and both buttons. */}
+        <section className={`${container} pt-8 sm:pt-12 lg:pt-[clamp(1rem,4svh,3rem)]`}>
+          <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
+            <div className="flex flex-col gap-7 lg:col-span-6 lg:pr-4">
+              <h1 className="font-display text-[clamp(2.4rem,4.1vw,3.9rem)] font-semibold leading-[1.02] tracking-[-0.035em] text-balance text-ink">
+                Ask your documents. Check every answer against the page.
+              </h1>
+              <p className="max-w-[42ch] text-lg leading-relaxed text-muted">
                 Upload long PDFs, Word files and notes, then ask in plain words. Each sentence of the answer comes with
                 the exact words from your document that back it up, checked before you see it. If your documents
                 don&rsquo;t say it, Docsays tells you so.
@@ -110,11 +110,11 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href="/signup"
-                  className={`${pill} bg-brand-gradient text-white shadow-[0_10px_24px_-12px_rgb(58_31_214/0.7)]`}
+                  className={`${pill} bg-brand-gradient text-white shadow-[0_0.625rem_1.5rem_-0.75rem_rgb(58_31_214/0.7)]`}
                 >
                   Create an account
                 </Link>
-                <Link href="/login" className={`${pill} border border-line bg-white/70 text-ink hover:border-ink`}>
+                <Link href="/login" className={`${pill} border border-line bg-paper/70 text-ink hover:border-ink`}>
                   Log in
                 </Link>
               </div>
@@ -123,14 +123,15 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <figure className="lg:col-span-8">
-              <div className="bg-desk relative overflow-hidden rounded-panel px-3 pb-6 pt-8 ring-1 ring-brand/10 sm:px-10 sm:pb-10 sm:pt-12 xl:min-h-[36rem]">
-                <HandbookPage className="sm:-rotate-[1.2deg] xl:max-w-[24rem]" />
-                <AnswerCard className="relative z-10 -mt-14 ml-auto sm:-mt-24 xl:absolute xl:bottom-10 xl:right-8 xl:mt-0 xl:max-w-[20rem]" />
+            <figure className="art-spacing lg:art-fit-screen lg:col-span-6">
+              <div className="bg-desk relative overflow-hidden rounded-[calc(var(--art)*2)] px-3 pb-6 pt-8 ring-1 ring-brand/10 sm:px-8 sm:pt-8">
+                <HandbookPage className="sm:rotate-[-1.2deg]" />
+                {/* Overlaps only the page's faded lower section, never the marked table row. */}
+                <AnswerCard className="relative z-10 -mt-12 ml-auto sm:-mr-2 sm:-mt-24" />
               </div>
               <figcaption className="mt-3 max-w-[60ch] text-sm text-muted">
-                Page 14 of a staff handbook and the answer Docsays gave from it. The marked row is the quote behind
-                source 1, and the second sentence quotes the marked line above it.
+                Page 14 of a staff handbook and the answer Docsays gave from it. The marked row is the quote behind the
+                first sentence, and the second sentence quotes the marked line above it.
               </figcaption>
             </figure>
           </div>
@@ -143,7 +144,7 @@ export default function LandingPage() {
               <div className="lg:sticky lg:top-10">
                 <h2
                   id="refusals"
-                  className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.025em]"
+                  className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
                 >
                   A wrong answer is worse than no answer.
                 </h2>
@@ -172,7 +173,7 @@ export default function LandingPage() {
             <div className="lg:col-span-4">
               <h2
                 id="steps"
-                className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.025em]"
+                className="max-w-[14ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
               >
                 How an answer is made
               </h2>
@@ -190,7 +191,7 @@ export default function LandingPage() {
                   <span
                     aria-hidden="true"
                     className={`relative inline-flex size-[2.15rem] items-center justify-center rounded-full font-display text-sm font-semibold ${
-                      index === STEPS.length - 1 ? "bg-brand-gradient text-white" : "border border-line bg-white text-ink"
+                      index === STEPS.length - 1 ? "bg-brand-gradient text-white" : "border border-line bg-paper text-ink"
                     }`}
                   >
                     {index + 1}
@@ -209,7 +210,7 @@ export default function LandingPage() {
         <section className={`${container} mt-28 sm:mt-40`} aria-labelledby="yours">
           <h2
             id="yours"
-            className="max-w-[18ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.025em]"
+            className="max-w-[18ch] font-display text-[clamp(2rem,3.6vw,2.9rem)] font-semibold leading-[1.05] tracking-tight"
           >
             Your documents stay yours, and stay put.
           </h2>
@@ -228,9 +229,9 @@ export default function LandingPage() {
         </section>
 
         <section className={`${container} mb-20 mt-28 sm:mt-40`}>
-          <div className="bg-cta flex flex-col gap-8 rounded-panel px-6 py-12 text-white shadow-[0_30px_60px_-35px_rgb(42_15_184/0.8)] sm:px-14 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
+          <div className="bg-cta flex flex-col gap-8 rounded-panel px-6 py-12 text-white shadow-[0_1.875rem_3.75rem_-2.2rem_rgb(42_15_184/0.8)] sm:px-14 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <h2 className="max-w-[18ch] font-display text-[clamp(1.9rem,3.4vw,2.75rem)] font-semibold leading-[1.06] tracking-[-0.025em]">
+              <h2 className="max-w-[18ch] font-display text-[clamp(1.9rem,3.4vw,2.75rem)] font-semibold leading-[1.06] tracking-tight">
                 Start with a document you know well.
               </h2>
               <p className="mt-4 max-w-[46ch] text-lg leading-relaxed text-white/80">
@@ -239,7 +240,7 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <Link href="/signup" className={`${pill} bg-white text-brand hover:bg-cream`}>
+              <Link href="/signup" className={`${pill} bg-white text-indigo hover:bg-white/90`}>
                 Create an account
               </Link>
               <Link href="/login" className={`${pill} text-white underline-offset-4 hover:underline`}>

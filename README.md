@@ -32,6 +32,10 @@ pnpm run dev
 Open **http://localhost:3100** (the landing page), create an account, drop files on the
 **Documents** page, then ask questions on the **Ask** page (`/ask`).
 
+The moon/sun button switches between light and dark; **Settings → Appearance** can also
+follow the system setting. On a phone (or a window narrower than 768px) the app uses a
+bottom tab bar and bottom sheets, like a mobile app.
+
 ## Uploading documents
 
 - **Types:** PDF, Word (.docx), plain text and Markdown, recognised by their content, not

@@ -400,16 +400,40 @@ export function ChatWorkspace() {
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6">
-          <div className="md:hidden">
-            <Button variant="secondary" onClick={() => setListOpen(true)}>
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-4 pb-4 sm:px-6 md:pt-6">
+          {/* Phones: the chat list opens as a bottom sheet. */}
+          <div className="flex items-center justify-between gap-2 md:hidden">
+            <button
+              type="button"
+              onClick={() => setListOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-line bg-paper px-4 text-sm font-semibold"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 7h16M4 12h16M4 17h10" strokeLinecap="round" />
+              </svg>
               Chats
-            </Button>
+            </button>
+            {chatId !== null ? (
+              <button
+                type="button"
+                onClick={() => {
+                  openChat(null);
+                  inputRef.current?.focus();
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-pill px-4 text-sm font-semibold text-brand hover:bg-brand/10"
+              >
+                <span aria-hidden="true" className="text-lg leading-none">
+                  +
+                </span>
+                New chat
+              </button>
+            ) : null}
           </div>
           {body}
           <div ref={endRef} />
         </div>
-        <div className="sticky bottom-0 z-10 bg-linear-to-t from-white from-70% to-white/0 pt-6 pb-4">
+        {/* Docked above the phone tab bar; at the window's bottom elsewhere. */}
+        <div className="sticky bottom-0 z-10 bg-linear-to-t from-paper from-70% to-paper/0 pt-6 pb-3 max-md:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-4">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 sm:px-6">
             {askError ? <Notice tone="error">{askError}</Notice> : null}
             {canAsk || messages.length > 0 ? (
@@ -425,7 +449,7 @@ export function ChatWorkspace() {
                 inputRef={inputRef}
               />
             ) : null}
-            <p className="text-center text-xs text-muted">
+            <p className="text-center text-xs text-muted max-sm:hidden">
               Answers use only your documents. Every sentence links to the exact words it is based on.
             </p>
           </div>
@@ -459,7 +483,7 @@ export function ChatWorkspace() {
               <Button variant="secondary" disabled={deleting} onClick={() => setToDelete(null)}>
                 Cancel
               </Button>
-              <Button busy={deleting} className="bg-danger hover:bg-danger/90" onClick={() => void confirmDeleteChat()}>
+              <Button variant="danger" busy={deleting} onClick={() => void confirmDeleteChat()}>
                 {deleting ? "Deleting" : "Delete chat"}
               </Button>
             </div>
@@ -473,7 +497,7 @@ export function ChatWorkspace() {
 function UserBubble({ text, standalone, scope }: { text: string; standalone: string | null; scope: string[] }) {
   return (
     <div className="flex flex-col items-end gap-1">
-      <p className="max-w-[85%] rounded-card rounded-br-md bg-cream px-4 py-2.5 whitespace-pre-wrap break-words">{text}</p>
+      <p className="max-w-[85%] rounded-card rounded-br-md bg-cream px-4 py-2.5 whitespace-pre-wrap wrap-break-word">{text}</p>
       {standalone ? <p className="max-w-[85%] text-right text-xs text-muted">Searched as: “{standalone}”</p> : null}
       {scope.length > 0 ? <p className="max-w-[85%] text-right text-xs text-muted">In: {scope.join(", ")}</p> : null}
     </div>
@@ -526,7 +550,7 @@ function EmptyState({
           <p className="text-sm text-muted">PDF, Word, text or Markdown. It takes a moment to process, then you can ask.</p>
           <Link
             href="/documents"
-            className="inline-flex min-h-11 items-center rounded-pill bg-brand px-6 text-sm font-semibold text-white hover:bg-brand-deep"
+            className="bg-brand-gradient inline-flex min-h-11 items-center rounded-pill px-6 text-sm font-semibold text-white"
           >
             Go to documents
           </Link>
@@ -553,7 +577,7 @@ function EmptyState({
                 <button
                   type="button"
                   onClick={() => onAsk(question)}
-                  className="h-full w-full rounded-card border border-line bg-white px-4 py-3 text-left text-sm transition-colors hover:border-brand hover:bg-brand/5"
+                  className="h-full w-full rounded-card border border-line bg-paper px-4 py-3 text-left text-sm transition-colors hover:border-brand hover:bg-brand/5"
                 >
                   {question}
                 </button>

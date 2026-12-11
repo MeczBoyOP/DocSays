@@ -1,15 +1,20 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "danger";
   busy?: boolean;
 };
 
+const BUTTON_LOOK = {
+  // A fixed deep gradient: white text reads on it in both themes.
+  primary:
+    "bg-brand-gradient text-white shadow-[0_0.5rem_1.25rem_-0.75rem_rgb(58_31_214/0.8)] disabled:bg-none disabled:bg-cream disabled:text-muted disabled:shadow-none",
+  secondary: "border border-line bg-paper text-ink hover:border-ink",
+  danger: "bg-danger text-paper hover:opacity-90",
+} as const;
+
 export function Button({ variant = "primary", busy = false, disabled, className = "", children, ...rest }: ButtonProps) {
-  const look =
-    variant === "primary"
-      ? "bg-brand text-white hover:bg-brand-deep"
-      : "border border-line bg-white text-ink hover:border-ink";
+  const look = BUTTON_LOOK[variant];
   return (
     <button
       {...rest}
@@ -61,7 +66,7 @@ export function Field({ id, label, hint, error, ref, ...rest }: FieldProps) {
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`min-h-11 rounded-input border bg-white px-3.5 text-base text-ink placeholder:text-muted/70 ${
+        className={`min-h-11 rounded-input border bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 ${
           error ? "border-danger" : "border-line hover:border-muted"
         }`}
       />

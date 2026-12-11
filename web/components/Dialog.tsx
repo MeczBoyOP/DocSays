@@ -35,10 +35,12 @@ export function Dialog({
         event.preventDefault();
         onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-card border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-card border border-line bg-paper p-0 text-ink shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:rounded-t-panel max-sm:border-x-0 max-sm:border-b-0"
     >
       {open ? (
-        <div className="flex flex-col gap-4 p-6">
+        <div className="flex flex-col gap-4 p-6 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {/* On phones the dialog is a bottom sheet; the handle says so. */}
+          <span aria-hidden="true" className="mx-auto -mt-2 h-1.5 w-10 rounded-pill bg-line sm:hidden" />
           <h2 id={titleId} className="font-display text-xl font-semibold tracking-tight">
             {title}
           </h2>
