@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
+import type { AnswerModels } from '../src/answer/answer.js';
 import { createApp } from '../src/app.js';
+import { fakeModels } from './fixtures/models.js';
 import type { Config } from '../src/config.js';
 import { closeDb, initDb } from '../src/db/index.js';
 import { createLogger, type Logger } from '../src/logger.js';
@@ -36,7 +38,14 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     // In-process by default for speed; sandbox.test.ts covers the child-process parser.
     parsing: { isolate: false, timeoutMs: 60_000, memoryMb: 512 },
     // Tests never call a real model: no key, no vision.
-    ai: { groqApiKey: undefined, chatModel: 'test-chat', fastModel: 'test-fast', visionModel: 'test-vision' },
+    ai: {
+      groqApiKey: undefined,
+      chatModel: 'test-chat',
+      chatFallbackModels: [],
+      fastModel: 'test-fast',
+      visionModel: 'test-vision',
+    },
+    answer: { rerankerModel: 'test-reranker', minRelevance: 0.2, contextMinRelevance: 0.02, contextChunks: 5 },
     vision: { enabled: false, maxPagesPerDocument: 0, concurrency: 1 },
     ingestConcurrency: 1,
     modelCacheDir: undefined,
@@ -66,10 +75,14 @@ export interface RunningApp {
   close(): Promise<void>;
 }
 
-export async function startApp(overrides: Partial<Config> = {}, logger: Logger = createLogger('silent')): Promise<RunningApp> {
+export async function startApp(
+  overrides: Partial<Config> = {},
+  logger: Logger = createLogger('silent'),
+  models: AnswerModels = fakeModels(),
+): Promise<RunningApp> {
   openAppDb();
   const config = testConfig(overrides);
-  const server = createApp({ config, logger }).listen(0, '127.0.0.1');
+  const server = createApp({ config, logger, models }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
   return {

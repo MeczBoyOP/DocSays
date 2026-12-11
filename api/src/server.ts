@@ -1,5 +1,6 @@
 import { defaultModelCacheDir, LocalEmbedder } from './ai/embedder.js';
 import { GroqLlm, noLlm } from './ai/llm.js';
+import { LocalReranker } from './ai/reranker.js';
 import { createApp } from './app.js';
 import { loadConfig, loadDotEnv } from './config.js';
 import { assertSafeDbRole, authDb, closeDb, initDb } from './db/index.js';
@@ -55,12 +56,19 @@ async function main(): Promise<void> {
       llm: llm.available ? 'groq' : 'none',
       vision: config.vision.enabled,
       embedder: embedder.id,
+      reranker: config.answer.rerankerModel,
+      chatModels: 1 + config.ai.chatFallbackModels.length,
       parsing: config.parsing.isolate ? 'sandboxed' : 'in-process',
     },
     'models configured',
   );
 
-  const app = createApp({ config, logger, parser, onQueued: () => worker.wake() });
+  const reranker = new LocalReranker({
+    cacheDir: config.modelCacheDir ?? defaultModelCacheDir(),
+    allowDownload: config.modelDownload,
+    model: config.answer.rerankerModel,
+  });
+  const app = createApp({ config, logger, parser, models: { embedder, reranker, llm }, onQueued: () => worker.wake() });
   // Express 5 calls this callback with the error when binding fails (e.g. port in use).
   const server = app.listen(config.port, (err?: Error) => {
     if (err) {

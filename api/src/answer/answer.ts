@@ -1,0 +1,293 @@
+/**
+ * One question, start to finish:
+ *
+ *   save the question -> rewrite a follow-up so it stands alone -> hybrid search over current
+ *   versions -> rerank -> Gate 1 (nothing relevant: "I couldn't find this", no answering
+ *   model) -> answer from numbered sources -> Gate 2 (every quote checked in code) ->
+ *   save the checked answer with its citations -> send it.
+ *
+ * Nothing the model writes reaches the user before Gate 2: the stream carries stage events
+ * while work is going on, then the checked sentences. Database transactions are never held
+ * open across a model call (embedding, reranking or Groq). Logs carry ids, counts, scores
+ * and timings only: never the question, the passages or the answer (CLAUDE.md invariant 7).
+ */
+import { NOT_FOUND_ANSWER, type AnswerEvent, type AnswerStatus, type MessageView } from '@docsays/shared';
+import type { Embedder } from '../ai/embedder.js';
+import { completeWithFallback } from '../ai/fallback.js';
+import { LlmRateLimitedError, LlmUnavailableError, type Llm } from '../ai/llm.js';
+import type { Reranker } from '../ai/reranker.js';
+import * as chats from '../chats/repo.js';
+import { withUser, type UserId } from '../db/index.js';
+import type { Logger } from '../logger.js';
+import { buildAnswerMessages, buildRewriteMessages, parseDraft, parseRewrite } from './prompt.js';
+import { embedQuestion, rerank, searchPassages, type Candidate } from './retrieve.js';
+import { verifyDraft, type Source, type VerifiedAnswer } from './verify.js';
+
+export interface AnswerModels {
+  embedder: Embedder;
+  reranker: Reranker;
+  llm: Llm;
+}
+
+export interface AnswerSettings {
+  /** Tried in order (all free); the first is the main chat model. */
+  chatModels: string[];
+  /** Used to rewrite follow-up questions. */
+  fastModel: string;
+  minRelevance: number;
+  contextMinRelevance: number;
+  contextChunks: number;
+}
+
+export interface AnswerDeps {
+  models: AnswerModels;
+  settings: AnswerSettings;
+  logger: Logger;
+}
+
+export interface AskRequest {
+  userId: UserId;
+  chatId: string;
+  question: string;
+  /** Empty: all of the user's documents. */
+  documentIds: string[];
+  signal: AbortSignal;
+  requestId: string;
+}
+
+export const MESSAGES = {
+  noModel: 'Answering needs a language model, and none is configured. Add a free GROQ_API_KEY to .env and restart.',
+  busy: 'The free model quota is used up for now. Wait a minute and ask again.',
+  failed: 'Something went wrong while answering. Ask again.',
+  unreadable: 'The model replied in a form that could not be checked. Ask again.',
+  stopped: 'The answer was stopped before it finished.',
+} as const;
+
+const ANSWER_MAX_TOKENS = 1200;
+const REWRITE_MAX_TOKENS = 200;
+
+/** Which passages the answering model reads: the best ones, never below the floor. */
+export function pickContext(candidates: Candidate[], settings: Pick<AnswerSettings, 'contextChunks' | 'contextMinRelevance'>): Source[] {
+  return candidates
+    .filter((c, i) => i === 0 || c.score >= settings.contextMinRelevance)
+    .slice(0, settings.contextChunks)
+    .map((c, i) => ({
+      id: i + 1,
+      chunkId: c.chunkId,
+      documentId: c.documentId,
+      documentName: c.documentName,
+      versionId: c.versionId,
+      versionNumber: c.versionNumber,
+      section: c.section,
+      pageStart: c.pageStart,
+      pageEnd: c.pageEnd,
+      content: c.content,
+    }));
+}
+
+/**
+ * Answers one question in a chat the caller has already checked belongs to the user.
+ * Every outcome, including failures, ends with one saved assistant message and a `done`
+ * event, except an unexpected error, which ends with an `error` event.
+ */
+export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit: (event: AnswerEvent) => void): Promise<void> {
+  const { models, settings, logger } = deps;
+  const { userId, chatId, signal } = request;
+  const started = Date.now();
+  const log: Record<string, unknown> = { requestId: request.requestId, chatId };
+
+  const finish = async (input: {
+    status: AnswerStatus;
+    content: string;
+    verified?: VerifiedAnswer;
+  }): Promise<MessageView> => {
+    const message = await withUser(userId, async (db) => {
+      const id = await chats.insertAssistantMessage(db, {
+        chatId,
+        status: input.status,
+        content: input.content,
+        sentences: input.verified?.sentences ?? [],
+        citations: input.verified?.citations ?? [],
+        documentIds: request.documentIds,
+      });
+      return (await chats.getMessage(db, id))!;
+    });
+    log.messageId = message.id;
+    log.status = input.status;
+    log.ms = Date.now() - started;
+    logger.info(log, 'answer finished');
+    return message;
+  };
+
+  try {
+    const { question, turns } = await withUser(userId, async (db) => {
+      const id = await chats.insertUserMessage(db, {
+        chatId,
+        question: request.question,
+        documentIds: request.documentIds,
+      });
+      return {
+        question: (await chats.getMessage(db, id))!,
+        turns: await chats.recentTurns(db, chatId, id),
+      };
+    });
+    const questionId = question.id;
+    log.questionId = questionId;
+    emit({ type: 'question', message: question });
+
+    // 1. A follow-up ("and in 2023?") is rewritten to stand alone, or search finds nothing.
+    let standalone = request.question;
+    if (turns.length > 0 && models.llm.available) {
+      emit({ type: 'stage', stage: 'rewriting' });
+      standalone = await rewrite(models.llm, settings, turns, request.question, signal);
+      log.rewritten = standalone !== request.question;
+      if (standalone !== request.question) {
+        await withUser(userId, (db) => chats.setStandaloneQuestion(db, questionId, standalone));
+      }
+    }
+
+    // 2. Hybrid search over current versions, then rerank.
+    emit({ type: 'stage', stage: 'searching' });
+    const queryVector = await embedQuestion(models.embedder, standalone);
+    signal.throwIfAborted();
+    const rows = await withUser(userId, (db) =>
+      searchPassages(db, {
+        question: standalone,
+        queryVector,
+        documentIds: request.documentIds.length > 0 ? request.documentIds : null,
+      }),
+    );
+    emit({ type: 'stage', stage: 'reading' });
+    const candidates = await rerank(models.reranker, standalone, rows);
+    signal.throwIfAborted();
+    const best = candidates[0]?.score ?? 0;
+    log.candidates = candidates.length;
+    log.bestScore = Number(best.toFixed(4));
+
+    // 3. Gate 1: nothing relevant enough means no answer, and no answering model.
+    if (best < settings.minRelevance) {
+      log.gate = 'relevance';
+      emit({ type: 'done', message: await finish({ status: 'not_found', content: NOT_FOUND_ANSWER }) });
+      return;
+    }
+    if (!models.llm.available) {
+      emit({ type: 'done', message: await finish({ status: 'error', content: MESSAGES.noModel }) });
+      return;
+    }
+
+    // 4. Answer from numbered sources.
+    const sources = pickContext(candidates, settings);
+    log.sources = sources.length;
+    emit({ type: 'stage', stage: 'answering' });
+    let reply: string;
+    try {
+      const result = await completeWithFallback(models.llm, settings.chatModels, {
+        messages: buildAnswerMessages(standalone, sources),
+        maxTokens: ANSWER_MAX_TOKENS,
+        json: true,
+        temperature: 0,
+        signal,
+      });
+      reply = result.reply;
+      log.model = result.model;
+    } catch (err) {
+      if (signal.aborted) throw err;
+      if (err instanceof LlmRateLimitedError) {
+        emit({ type: 'done', message: await finish({ status: 'error', content: MESSAGES.busy }) });
+        return;
+      }
+      if (err instanceof LlmUnavailableError) {
+        emit({ type: 'done', message: await finish({ status: 'error', content: MESSAGES.noModel }) });
+        return;
+      }
+      throw err;
+    }
+    const draft = parseDraft(reply);
+    if (!draft) {
+      log.gate = 'unparseable';
+      emit({ type: 'done', message: await finish({ status: 'error', content: MESSAGES.unreadable }) });
+      return;
+    }
+
+    // 5. Gate 2: check every quote against the passages, in code.
+    emit({ type: 'stage', stage: 'verifying' });
+    const verified = verifyDraft(draft, sources);
+    log.removedSentences = verified.removedSentences;
+    log.removedCitations = verified.removedCitations;
+
+    // 6. Save, but only what still comes from a current version: a newer version may have
+    //    replaced a source while the model was answering (CLAUDE.md invariant 4).
+    const message = await withUser(userId, async (db) => {
+      const current = await chats.stillCurrent(db, [...new Set(verified.citations.map((c) => c.source.versionId))]);
+      const checked = verified.citations.every((c) => current.has(c.source.versionId))
+        ? verified
+        : verifyDraft(draft, sources.filter((s) => current.has(s.versionId)));
+      if (checked !== verified) log.droppedReplaced = true;
+      const status = checked.status;
+      const id = await chats.insertAssistantMessage(db, {
+        chatId,
+        status,
+        content: status === 'not_found' ? NOT_FOUND_ANSWER : '',
+        sentences: checked.sentences,
+        citations: checked.citations,
+        documentIds: request.documentIds,
+      });
+      return (await chats.getMessage(db, id))!;
+    });
+    log.messageId = message.id;
+    log.status = message.status;
+    log.citations = message.citations.length;
+    log.ms = Date.now() - started;
+    logger.info(log, 'answer finished');
+
+    for (const sentence of message.sentences) {
+      emit({
+        type: 'sentence',
+        sentence,
+        citations: message.citations.filter((c) => sentence.citations.includes(c.n)),
+      });
+    }
+    emit({ type: 'done', message });
+  } catch (err) {
+    if (signal.aborted) {
+      log.stopped = true;
+      // Keep the chat whole: a question is always followed by a reply.
+      if (log.questionId !== undefined) await finish({ status: 'error', content: MESSAGES.stopped }).catch(() => undefined);
+      return;
+    }
+    logger.error({ ...log, err: err instanceof Error ? err.name : 'NonError' }, 'answer failed');
+    let message: MessageView | null = null;
+    if (log.questionId !== undefined) {
+      message = await finish({ status: 'error', content: MESSAGES.failed }).catch(() => null);
+    }
+    if (message) {
+      emit({ type: 'done', message });
+    } else {
+      emit({ type: 'error', error: { code: 'INTERNAL', message: MESSAGES.failed, requestId: request.requestId } });
+    }
+  }
+}
+
+async function rewrite(
+  llm: Llm,
+  settings: AnswerSettings,
+  turns: { question: string; answer: string }[],
+  question: string,
+  signal: AbortSignal,
+): Promise<string> {
+  try {
+    const models = [...new Set([settings.fastModel, ...settings.chatModels])];
+    const { reply } = await completeWithFallback(llm, models, {
+      messages: buildRewriteMessages(turns, question),
+      maxTokens: REWRITE_MAX_TOKENS,
+      json: true,
+      temperature: 0,
+      signal,
+    });
+    return parseRewrite(reply) ?? question;
+  } catch (err) {
+    if (signal.aborted) throw err;
+    // Rewriting only helps search; without it the original question is still searched.
+    return question;
+  }
+}

@@ -1,5 +1,13 @@
-import type { z } from 'zod';
+import type { Request } from 'express';
+import { z } from 'zod';
 import { errors, zodIssues } from '../errors.js';
+
+/** A malformed id is simply not found: we never say whether an id exists. */
+export function idParam(req: Request, name: string): string {
+  const result = z.uuid().safeParse(req.params[name]);
+  if (!result.success) throw errors.notFound();
+  return result.data.toLowerCase();
+}
 
 /**
  * Validates untrusted input against a schema. Every request body, query and param

@@ -50,6 +50,11 @@ const envSchema = z.object({
   GROQ_CHAT_MODEL: z.string().min(1).default('openai/gpt-oss-120b'),
   GROQ_FAST_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
   GROQ_VISION_MODEL: z.string().min(1).default('qwen/qwen3.8-27b'),
+  GROQ_CHAT_FALLBACK_MODELS: z.string().default('qwen/qwen3.8-27b,openai/gpt-oss-20b'),
+  RERANKER_MODEL: z.string().min(1).default('Xenova/ms-marco-MiniLM-L-6-v2'),
+  ANSWER_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.2),
+  ANSWER_CONTEXT_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.02),
+  ANSWER_CONTEXT_CHUNKS: z.coerce.number().int().min(1).max(12).default(5),
   VISION_ENABLED: flag.default(true),
   VISION_MAX_PAGES_PER_DOCUMENT: z.coerce.number().int().min(0).max(1000).default(10),
   VISION_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
@@ -97,8 +102,23 @@ export interface Config {
     /** Free-plan Groq key. Without it the app still works; model features are skipped. */
     groqApiKey: string | undefined;
     chatModel: string;
+    /** Tried in order when the chat model is out of free quota. */
+    chatFallbackModels: string[];
     fastModel: string;
     visionModel: string;
+  };
+  answer: {
+    rerankerModel: string;
+    /**
+     * Gate 1 (CLAUDE.md invariant 3): if no passage scores at least this, the reply is
+     * "I couldn't find this in your documents" and no answering model is called.
+     * Calibrated by `pnpm run eval`; the default is provisional until then.
+     */
+    minRelevance: number;
+    /** Passages below this are never shown to the answering model. */
+    contextMinRelevance: number;
+    /** At most this many passages go to the answering model. */
+    contextChunks: number;
   };
   vision: {
     enabled: boolean;
@@ -171,8 +191,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ai: {
       groqApiKey: e.GROQ_API_KEY,
       chatModel: e.GROQ_CHAT_MODEL,
+      chatFallbackModels: e.GROQ_CHAT_FALLBACK_MODELS.split(',')
+        .map((model) => model.trim())
+        .filter((model) => model.length > 0 && model !== e.GROQ_CHAT_MODEL),
       fastModel: e.GROQ_FAST_MODEL,
       visionModel: e.GROQ_VISION_MODEL,
+    },
+    answer: {
+      rerankerModel: e.RERANKER_MODEL,
+      minRelevance: e.ANSWER_MIN_RELEVANCE,
+      contextMinRelevance: e.ANSWER_CONTEXT_MIN_RELEVANCE,
+      contextChunks: e.ANSWER_CONTEXT_CHUNKS,
     },
     vision: {
       enabled: e.VISION_ENABLED && e.GROQ_API_KEY !== undefined,

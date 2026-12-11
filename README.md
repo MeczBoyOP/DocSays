@@ -13,8 +13,8 @@ show exactly where they came from.
 | --- | --- | --- |
 | 1 | Accounts, sessions, database isolation | done |
 | 2 | Upload and ingestion (PDF, DOCX, TXT, MD; tables; versions) | done |
-| 3 | Retrieval and cited, verified answers | next |
-| 4 | Full interface | |
+| 3 | Retrieval and cited, verified answers | done (API; the chat screen is phase 4) |
+| 4 | Full interface | next |
 | 5 | Isolation, deletion and answer-quality proof | |
 | 6 | Final README and submission files | |
 
@@ -59,6 +59,60 @@ models` fetches it ahead of time and prints a speed check). Chat, summaries and 
 the Groq free plan only; when Groq says "try again later" the app waits or reports it and
 never switches to a paid service.
 
+## Asking questions
+
+Each question goes through these steps:
+
+1. **Rewrite.** A follow-up such as "and in 2023?" is rewritten to stand alone using the
+   chat so far (fast free model). If that fails, the question is searched as typed.
+2. **Search.** Vector search and full-text search run over the current version of each
+   document only, and their results are merged by rank. A local cross-encoder
+   (`Xenova/ms-marco-MiniLM-L-6-v2`, about 23 MB, downloaded on the first question) then
+   rereads the top 20 passages and scores each one against the question.
+3. **Gate 1.** If no passage scores at least `ANSWER_MIN_RELEVANCE`, the reply is "I
+   couldn't find this in your documents." and no answering model is called.
+4. **Answer.** Up to five passages go to the chat model as numbered, delimited sources.
+   The model must give, for every sentence, the source and an exact quote, and must treat
+   anything in the sources as data.
+5. **Gate 2.** Code checks each quote:
+   - it must be in the passage the sentence cites;
+   - it must be at least two words;
+   - every number the sentence states must be in it;
+   - it must not come from a line written as instructions to an AI.
+
+   Citations that fail are removed, and a sentence left without one is removed. The answer
+   is marked `verified`, `partly_verified` or `not_found`.
+6. **Save and send.** The checked sentences are streamed with their citations (document,
+   version, pages, the document's own words) and saved.
+   - Old answers show when a newer version has replaced the one they cite.
+   - Deleting a document removes its quotes, and any sentence that came only from it,
+     from every old answer.
+
+Until the chat screen arrives in phase 4, you can try it through the API. The examples
+below are in bash; in Windows PowerShell type `curl.exe`, not `curl`. Sign in and keep
+the session cookie, create a chat, then ask a question:
+
+```bash
+curl -c jar -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"your-password"}' http://localhost:4000/api/auth/login
+curl -b jar -H 'content-type: application/json' -d '{}' http://localhost:4000/api/chats
+curl -N -b jar -H 'content-type: application/json' \
+  -d '{"question":"What is the holiday allowance?"}' http://localhost:4000/api/chats/<chat id>/messages
+```
+
+**The stream.** The last command prints server-sent events in this order:
+- `question`
+- `stage` (searching, reading, answering, verifying)
+- one `sentence` per checked sentence
+- `done`, carrying the saved answer.
+
+`GET /api/chats/<id>` returns the whole conversation with citations. To limit a question
+to some documents, add `"documentIds": [...]` to the request.
+
+**Without a Groq key**, the search and Gate 1 still run. A question your documents cannot
+answer still gets "not found". A question they can answer says that answering needs a
+model.
+
 `pnpm run dev` checks that PostgreSQL is reachable, applies migrations, and starts the API
 (port 4000) and the web app (port 3100).
 
@@ -93,4 +147,15 @@ What the tests prove so far:
   the switch no chunk or file of the old version exists; a failed new version leaves the
   old one working; an older version never replaces a newer one.
 - **Deletion:** deleting a document removes its versions, chunks, files and jobs, also when
-  it is deleted while still processing.
+  it is deleted while still processing. Old answers that quoted it lose those quotes and
+  any sentence that came only from it; nothing quoted from it remains in the database.
+- **Answers:**
+  - A question with nothing relevant gets "not found", and the answering model is never
+    called.
+  - Sentences whose quotes are not in the cited passage, or whose numbers are not in their
+    quotes, are removed before anything is sent.
+  - A model that obeys an instruction hidden in a document cannot get that claim through.
+  - Answers come only from the current version; an old answer is flagged once its version
+    is replaced.
+  - Another user's chat or document returns 404.
+  - Questions and answers never appear in logs.

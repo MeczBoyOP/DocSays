@@ -8,13 +8,13 @@ import {
   type FileType,
   type UploadResponse,
 } from '@docsays/shared';
-import { z } from 'zod';
 import { currentUser, requireUser } from '../auth/sessions.js';
 import type { Config } from '../config.js';
 import { withUser, type UserDb } from '../db/index.js';
 import { AppError, errors } from '../errors.js';
+import { inFlightLimit } from '../http/in-flight.js';
 import { createRateLimiter } from '../http/rate-limit.js';
-import { parse } from '../http/validate.js';
+import { idParam, parse } from '../http/validate.js';
 import { detectFileType } from '../ingest/detect.js';
 import type { Parser } from '../ingest/parser.js';
 import { IngestError } from '../ingest/types.js';
@@ -27,51 +27,12 @@ export interface DocumentsRouterDeps {
   onQueued?: () => void;
 }
 
-/**
- * Caps uploads being received at once, per user and in total. Each one is held in memory
- * until it is stored, so a rate limit alone (which counts requests as they start) would
- * still let one client hold dozens of 50 MB bodies at the same moment.
- */
-function inFlightLimit(perUser: number, total: number) {
-  const byUser = new Map<string, number>();
-  let all = 0;
-  return (req: Request, res: Response, next: (err?: unknown) => void): void => {
-    const user = currentUser(res).userId as string;
-    const mine = byUser.get(user) ?? 0;
-    if (mine >= perUser || all >= total) {
-      next(new AppError(429, 'RATE_LIMITED', 'Too many uploads at once. Wait for one to finish, then try again.'));
-      return;
-    }
-    byUser.set(user, mine + 1);
-    all += 1;
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
-      all -= 1;
-      const left = (byUser.get(user) ?? 1) - 1;
-      if (left > 0) byUser.set(user, left);
-      else byUser.delete(user);
-    };
-    res.on('close', release);
-    res.on('finish', release);
-    next();
-  };
-}
-
 const MIME: Record<FileType, string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   txt: 'text/plain; charset=utf-8',
   md: 'text/markdown; charset=utf-8',
 };
-
-/** A malformed id is simply not found: we never say whether an id exists. */
-function idParam(req: Request, name: string): string {
-  const result = z.uuid().safeParse(req.params[name]);
-  if (!result.success) throw errors.notFound();
-  return result.data.toLowerCase();
-}
 
 /** The file's own name, cleaned for display: no path, no control characters. */
 export function cleanFileName(raw: string): string {
@@ -115,7 +76,13 @@ export function createDocumentsRouter({ config, parser, onQueued }: DocumentsRou
     // Runs after requireUser, so the signed-in user is known.
     keyGenerator: (req) => `user:${currentUser(req.res as Response).userId}`,
   });
-  const uploadSlots = inFlightLimit(config.upload.concurrentPerUser, config.upload.concurrentTotal);
+  // Each upload is held in memory until it is stored, so a rate limit alone would still let
+  // one client hold dozens of 50 MB bodies at the same moment.
+  const uploadSlots = inFlightLimit(
+    config.upload.concurrentPerUser,
+    config.upload.concurrentTotal,
+    'Too many uploads at once. Wait for one to finish, then try again.',
+  );
 
   router.get('/', async (_req, res) => {
     const documents = await withUser(currentUser(res).userId, (db) => repo.listDocuments(db));

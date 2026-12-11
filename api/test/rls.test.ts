@@ -241,7 +241,22 @@ describe('every table derived from a document, on its own', () => {
        VALUES ($1, $2, $3, 0, 'text', 'file', 'Alice private text', array_fill(0.1, ARRAY[768])::vector)`,
       [alice, aliceDoc, aliceVersion],
     );
+    const chat = await owner.query("INSERT INTO chats (user_id, title) VALUES ($1, 'Alice chat') RETURNING id", [alice]);
+    aliceChat = chat.rows[0].id;
+    const message = await owner.query(
+      `INSERT INTO messages (user_id, chat_id, role, content, status, sentences)
+       VALUES ($1, $2, 'assistant', '', 'verified', '[{"text": "Alice private answer", "citations": [1]}]') RETURNING id`,
+      [alice, aliceChat],
+    );
+    aliceMessage = message.rows[0].id;
+    await owner.query(
+      `INSERT INTO message_citations (message_id, user_id, n, document_id, version_id, document_name, version_number, quote)
+       VALUES ($1, $2, 1, $3, $4, 'alice.pdf', 1, 'Alice private text')`,
+      [aliceMessage, alice, aliceDoc, aliceVersion],
+    );
   });
+  let aliceChat: string;
+  let aliceMessage: string;
 
   const tables = () =>
     [
@@ -249,6 +264,9 @@ describe('every table derived from a document, on its own', () => {
       ['document_versions', 'id', aliceVersion],
       ['version_files', 'version_id', aliceVersion],
       ['chunks', 'version_id', aliceVersion],
+      ['chats', 'id', aliceChat],
+      ['messages', 'id', aliceMessage],
+      ['message_citations', 'message_id', aliceMessage],
     ] as const;
 
   it("are invisible and untouchable to another user, and to no user", async () => {
@@ -284,6 +302,16 @@ describe('every table derived from a document, on its own', () => {
     await expect(
       asUser(bob, () => app.query('INSERT INTO version_files (version_id, user_id, bytes) VALUES ($1, $2, $3)', [aliceVersion, alice, Buffer.from('x')])),
     ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      asUser(bob, () => app.query("INSERT INTO messages (user_id, chat_id, role, content) VALUES ($1, $2, 'user', 'planted')", [alice, aliceChat])),
+    ).rejects.toMatchObject({ code: '42501' });
+    // Bob's own row pointing at Alice's chat or message: the (id, user_id) keys refuse it.
+    await expect(
+      asUser(bob, () => app.query("INSERT INTO messages (user_id, chat_id, role, content) VALUES ($1, $2, 'user', 'planted')", [bob, aliceChat])),
+    ).rejects.toMatchObject({ code: '23503' });
+    await expect(
+      asUser(bob, () => app.query('INSERT INTO message_citations (message_id, user_id, n) VALUES ($1, $2, 9)', [aliceMessage, bob])),
+    ).rejects.toMatchObject({ code: '23503' });
   });
 
   it('are visible to their owner', async () => {
@@ -410,7 +438,9 @@ describe('every table', () => {
     const reachable = rows.filter((table) => table.app_can_access).map((table) => table.table_name);
     expect(reachable).toContain('documents');
     for (const closed of ['users', 'sessions', 'schema_migrations', 'ingest_jobs']) expect(reachable).not.toContain(closed);
-    for (const open of ['document_versions', 'version_files', 'chunks']) expect(reachable).toContain(open);
+    for (const open of ['document_versions', 'version_files', 'chunks', 'chats', 'messages', 'message_citations']) {
+      expect(reachable).toContain(open);
+    }
   });
 
   it('allows exactly one policy per reachable table, and that policy is the owner check', async () => {
@@ -441,7 +471,9 @@ describe('every table', () => {
     );
     const tables = rows.map((row) => row.table_name);
     expect(new Set(tables).size, 'one policy per table').toBe(tables.length);
-    expect(tables).toEqual(expect.arrayContaining(['documents', 'document_versions', 'version_files', 'chunks']));
+    expect(tables).toEqual(
+      expect.arrayContaining(['documents', 'document_versions', 'version_files', 'chunks', 'chats', 'messages', 'message_citations']),
+    );
     const ownerCheck = /^\(user_id = \( SELECT app_user_id\(\) AS app_user_id\)\)$/;
     for (const row of rows) {
       expect({ table: row.table_name, cmd: row.cmd, permissive: row.permissive, roles: row.roles }).toEqual({

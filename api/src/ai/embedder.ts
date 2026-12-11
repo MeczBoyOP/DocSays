@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { onCpu } from './cpu.js';
 
 /** Turns text into vectors. Documents and questions are embedded differently. */
 export interface Embedder {
@@ -40,8 +41,6 @@ export class LocalEmbedder implements Embedder {
   readonly id = MODEL_ID;
   readonly dimensions = EMBEDDING_DIMENSIONS;
   #loading: Promise<Loaded> | undefined;
-  /** One batch at a time: the CPU is shared with the web server. */
-  #queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly options: { cacheDir: string; allowDownload: boolean },
@@ -68,14 +67,13 @@ export class LocalEmbedder implements Embedder {
     const out: number[][] = [];
     for (let i = 0; i < texts.length; i += BATCH_SIZE) {
       const batch = texts.slice(i, i + BATCH_SIZE);
-      const run = this.#queue.then(async () => {
+      const run = onCpu(async () => {
         const inputs = tokenizer(batch, { padding: true, truncation: true, max_length: 512 });
         const result = (await model(inputs)) as Record<string, { tolist(): number[][]; dims: number[] } | undefined>;
         const tensor = result.sentence_embedding;
         if (!tensor) throw new Error(`${MODEL_ID} returned no sentence_embedding output`);
         return tensor.tolist().map(normalise);
       });
-      this.#queue = run.catch(() => undefined);
       out.push(...(await run));
     }
     for (const vector of out) {

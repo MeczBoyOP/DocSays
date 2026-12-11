@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import type { HealthResponse } from '@docsays/shared';
+import type { AnswerModels } from './answer/answer.js';
 import { createAuthRouter } from './auth/routes.js';
+import { createChatsRouter } from './chats/routes.js';
 import { createDocumentsRouter } from './documents/routes.js';
 import type { Config } from './config.js';
 import { pingDb } from './db/index.js';
@@ -12,6 +14,8 @@ import type { Logger } from './logger.js';
 export interface AppDependencies {
   config: Config;
   logger: Logger;
+  /** Embedder, reranker and chat model used to answer questions. */
+  models: AnswerModels;
   /** Called when an upload or retry queues work for the ingestion worker. */
   onQueued?: () => void;
   /** Defaults to the one the config describes (sandboxed unless PARSE_ISOLATION=false). */
@@ -19,7 +23,7 @@ export interface AppDependencies {
 }
 
 /** Builds the Express app. The database must already be initialised. */
-export function createApp({ config, logger, onQueued, parser }: AppDependencies): Express {
+export function createApp({ config, logger, models, onQueued, parser }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
   // How many proxy hops to trust for the client address used by rate limits.
@@ -40,6 +44,23 @@ export function createApp({ config, logger, onQueued, parser }: AppDependencies)
 
   app.use('/api/auth', createAuthRouter(config));
   app.use('/api/documents', createDocumentsRouter({ config, parser: parser ?? createParser(config.parsing), onQueued }));
+  app.use(
+    '/api/chats',
+    createChatsRouter({
+      config,
+      answering: {
+        models,
+        logger,
+        settings: {
+          chatModels: [config.ai.chatModel, ...config.ai.chatFallbackModels],
+          fastModel: config.ai.fastModel,
+          minRelevance: config.answer.minRelevance,
+          contextMinRelevance: config.answer.contextMinRelevance,
+          contextChunks: config.answer.contextChunks,
+        },
+      },
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

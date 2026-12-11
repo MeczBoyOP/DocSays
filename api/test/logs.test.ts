@@ -2,7 +2,8 @@
  * Proof for CLAUDE.md invariant 7 (and the "never reaches logs" part of invariant 6):
  * logs carry ids and counts only. Everything below runs with the real logger at its most
  * verbose level, captured in memory, through sign-up, a failed and a good login, uploads,
- * ingestion, a processing failure and an unexpected crash; then the captured text is
+ * ingestion, a processing failure, an unexpected crash, an answered question and a failed
+ * one; then the captured text is
  * searched for every secret and every piece of content that went in.
  */
 import { Writable } from 'node:stream';
@@ -12,6 +13,7 @@ import { inProcessParser } from '../src/ingest/parser.js';
 import { IngestWorker } from '../src/ingest/worker.js';
 import { createLogger } from '../src/logger.js';
 import { FakeEmbedder } from './fixtures/embedder.js';
+import { fakeModels } from './fixtures/models.js';
 import { buildPdf } from './fixtures/pdf.js';
 import { ownerClient, startApp, TestClient, uniqueEmail, type RunningApp } from './helpers.js';
 
@@ -25,9 +27,10 @@ const sink = new Writable({
 const logger = createLogger('trace', sink);
 
 let app: RunningApp;
+const models = fakeModels();
 
 beforeAll(async () => {
-  app = await startApp({ logLevel: 'trace' }, logger);
+  app = await startApp({ logLevel: 'trace' }, logger, models);
 });
 
 afterAll(async () => {
@@ -68,6 +71,21 @@ describe('logs', () => {
     };
     await new IngestWorker(deps, { concurrency: 1, logger }).drain();
 
+    // A question answered from the document, then one whose model call fails with an
+    // error that quotes the document.
+    const chat = await client.post('/api/chats', {});
+    expect(chat.status).toBe(201);
+    const chatId = chat.body.chat.id as string;
+    models.llm.reply = () =>
+      JSON.stringify({ sentences: [{ text: 'ANSWER-MARKER: the merger is with Initech.', citations: [{ source: 1, quote: 'the secret merger is with Initech' }] }] });
+    const asked = await client.post(`/api/chats/${chatId}/messages`, { question: 'QUESTION-MARKER who is the secret merger with?' });
+    expect(asked.body).toContain('"status":"verified"');
+    models.llm.reply = () => {
+      throw new Error(`model failed on: ${content}`);
+    };
+    const failed = await client.post(`/api/chats/${chatId}/messages`, { question: 'QUESTION-MARKER and the secret merger date?' });
+    expect(failed.body).toContain('"status":"error"');
+
     // An unexpected crash whose message quotes the document.
     const crash = await client.upload({ name: 'NAME-MARKER-crash.md', bytes: `# Crash\n\n${content} (crash copy)\n` });
     expect(crash.status).toBe(202);
@@ -80,7 +98,21 @@ describe('logs', () => {
     expect(text.length).toBeGreaterThan(0);
     expect(text).toContain('version processed'); // the logs did record the work...
     expect(text).toContain('processing error');
-    for (const secret of [password, 'Wrong-MARKER-pw-1', session, 'CONTENT-MARKER', 'Initech', 'NAME-MARKER', 'BODY-MARKER', email]) {
+    expect(text).toContain('answer finished');
+    expect(text).toContain('answer failed');
+    for (const secret of [
+      password,
+      'Wrong-MARKER-pw-1',
+      session,
+      'CONTENT-MARKER',
+      'Initech',
+      'NAME-MARKER',
+      'BODY-MARKER',
+      'QUESTION-MARKER',
+      'ANSWER-MARKER',
+      'merger',
+      email,
+    ]) {
       expect(text, `log output contains ${secret}`).not.toContain(secret);
     }
   });

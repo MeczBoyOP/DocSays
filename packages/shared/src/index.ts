@@ -19,6 +19,10 @@ export const ERROR_CODES = [
   'NAME_CONFLICT',
   'CONFLICT',
   'RATE_LIMITED',
+  /** The free model quota is used up for now (Groq said 429 for every model). */
+  'MODEL_BUSY',
+  /** No answering model is configured (no GROQ_API_KEY). */
+  'MODEL_UNAVAILABLE',
   'INTERNAL',
 ] as const;
 
@@ -169,3 +173,104 @@ export const uploadFieldsSchema = z
     path: ['documentId'],
   });
 export type UploadFields = z.infer<typeof uploadFieldsSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Chats and answers                                                   */
+/* ------------------------------------------------------------------ */
+
+export const QUESTION_MAX_LENGTH = 2000;
+
+export const createChatSchema = z.strictObject({
+  title: z.string().trim().min(1).max(120).optional(),
+});
+export type CreateChatInput = z.infer<typeof createChatSchema>;
+
+export const askSchema = z.strictObject({
+  question: z
+    .string({ error: 'Type a question' })
+    .trim()
+    .min(1, 'Type a question')
+    .max(QUESTION_MAX_LENGTH, `Questions can be at most ${QUESTION_MAX_LENGTH} characters`),
+  /** Only search these documents. Omitted or empty: all of the user's documents. */
+  documentIds: z.array(z.uuid('Invalid document id')).max(100).optional(),
+});
+export type AskInput = z.infer<typeof askSchema>;
+
+/**
+ * - verified: every sentence shown has at least one checked quote.
+ * - partly_verified: some sentences could not be checked and were removed.
+ * - not_found: nothing relevant was found, or nothing could be checked.
+ * - error: the answer could not be produced (shown with a reason).
+ */
+export const ANSWER_STATUSES = ['verified', 'partly_verified', 'not_found', 'error'] as const;
+export type AnswerStatus = (typeof ANSWER_STATUSES)[number];
+
+export const NOT_FOUND_ANSWER = "I couldn't find this in your documents.";
+
+export interface CitationView {
+  /** The [n] marker used in the answer text. */
+  n: number;
+  /** Null once the document has been deleted. */
+  documentId: string | null;
+  documentName: string | null;
+  versionId: string | null;
+  versionNumber: number | null;
+  section: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  /** The exact words from the document. Null once the document has been deleted. */
+  quote: string | null;
+  /** The document was deleted after this answer: its words are gone. */
+  redacted: boolean;
+  /** The document has a newer version than the one this answer was based on. */
+  outdated: boolean;
+}
+
+export interface AnswerSentence {
+  /** Null when the sentence was removed because its source document was deleted. */
+  text: string | null;
+  /** Citation numbers ([n]) supporting this sentence. */
+  citations: number[];
+}
+
+export interface MessageView {
+  id: string;
+  role: 'user' | 'assistant';
+  /** The question, or the answer as plain text with [n] markers. */
+  content: string;
+  /** Assistant messages only. */
+  status: AnswerStatus | null;
+  sentences: AnswerSentence[];
+  citations: CitationView[];
+  /** The follow-up question rewritten to stand alone, when it was rewritten. */
+  standaloneQuestion: string | null;
+  /** Documents the question was limited to; empty means all. */
+  documentIds: string[];
+  createdAt: string;
+}
+
+export interface ChatView {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatListResponse {
+  chats: ChatView[];
+}
+
+export interface ChatDetailResponse {
+  chat: ChatView;
+  messages: MessageView[];
+}
+
+/** Server-sent events from POST /api/chats/:id/messages, in this order. */
+export type AnswerStage = 'rewriting' | 'searching' | 'reading' | 'answering' | 'verifying';
+export type AnswerEvent =
+  | { type: 'question'; message: MessageView }
+  | { type: 'stage'; stage: AnswerStage }
+  /** One checked sentence at a time, after verification: nothing unchecked is ever sent. */
+  | { type: 'sentence'; sentence: AnswerSentence; citations: CitationView[] }
+  | { type: 'done'; message: MessageView }
+  | { type: 'error'; error: ApiErrorBody['error'] };
