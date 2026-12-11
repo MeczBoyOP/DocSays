@@ -1,0 +1,29 @@
+# secrets: never commit
+.env
+.env.*
+!.env.example
+
+# dependencies and build output
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# local data
+/data/
+/uploads/
+.local/
+*.log
+
+# model caches
+.cache/
+models-cache/
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

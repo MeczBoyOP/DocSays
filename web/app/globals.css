@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* Design tokens. The palette and type pairing echo the ViralLens site
+   (white and cream surfaces, ink text, a strong blue, large rounding)
+   without reusing its exact values, logo or layouts. */
+@theme {
+  --color-ink: #17171c;
+  --color-muted: #5b5b66;
+  --color-cream: #fff8ec;
+  --color-line: #dcdcdc;
+  --color-brand: #1d24f0;
+  --color-brand-deep: #2a0fb8;
+  --color-violet: #7a33e6;
+  --color-coral: #f9603f;
+  --color-danger: #b42318;
+  --color-success: #0b6b43;
+
+  --radius-input: 12px;
+  --radius-card: 16px;
+  --radius-panel: 32px;
+  --radius-pill: 999px;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-be-vietnam), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+}
+
+/* One visible focus style everywhere, for keyboard users. */
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

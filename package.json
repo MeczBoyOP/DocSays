@@ -1,0 +1,20 @@
+{
+  "name": "docsays",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chat with your own documents: private, cited, version-aware answers.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/ensure-db.mjs && pnpm --parallel --filter \"@docsays/api\" --filter \"@docsays/web\" run dev",
+    "dev:db": "node scripts/ensure-db.mjs",
+    "dev:db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-db.ps1 stop",
+    "migrate": "pnpm --filter \"@docsays/api\" run migrate",
+    "test": "node scripts/ensure-db.mjs && pnpm --filter \"@docsays/api\" run test",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm --filter \"@docsays/web\" run lint",
+    "build": "pnpm --filter \"@docsays/api\" run build && pnpm --filter \"@docsays/web\" run build"
+  },
+  "packageManager": "pnpm@12.26.0"
+}
