@@ -4,13 +4,16 @@
    the root layout (the visitor's choice, or their system setting). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens. The palette and type pairing echo the ViralLens site
-   (white and cream surfaces, ink text, a strong blue, large rounding)
-   without reusing its exact values, logo or layouts. Colours that change with the theme
-   are variables, set below for light and dark. */
+/* Design tokens. The palette comes from the DocSays logo: navy ink for "Doc", violet for
+   "Says", the indigo speech bubble, the lavender lines on the page, and the violet-to-blue
+   sweep of the dark-mode logo. Type pairing and large rounding echo the ViralLens site.
+   Colours that change with the theme are variables, set below for light and dark. */
 @theme {
-  --color-indigo: #1d24f0;
-  --color-violet: #7a33e6;
+  --color-indigo: #3b22c9;
+  --color-violet: #7b35e8;
+  --color-azure: #0a78f5;
+  --color-lavender: #9887dc;
+  /* Not a brand colour: marks warnings (an unverified sentence, an injected instruction). */
   --color-coral: #f9603f;
   /* Highlighter yellow: how a quote looks marked on the page it came from. */
   --color-marker: #ffef5c;
@@ -42,46 +45,46 @@
 
 :root,
 .light-scope {
-  --ink: #17171c;
-  --muted: #5b5b66;
+  --ink: #0c1029;
+  --muted: #565a74;
   --paper: #ffffff;
-  --cream: #fff8ec;
-  --line: #dcdcdc;
-  --brand: #1d24f0;
-  --brand-deep: #2a0fb8;
+  --cream: #f5f3fe;
+  --line: #dddbeb;
+  --brand: #5019b0;
+  --brand-deep: #36128a;
   --on-brand: #ffffff;
   --danger: #b42318;
   --success: #0b6b43;
   /* Gradient surfaces. */
-  --desk-a: #e6e9ff;
-  --desk-b: #efe3ff;
-  --desk-c: #ffe5da;
+  --desk-a: #e8e5ff;
+  --desk-b: #efe4ff;
+  --desk-c: #dfeaff;
   --desk-base: #f6f5ff;
-  --tint-a: #f2f3ff;
-  --tint-b: #f8f1ff;
-  --tint-c: #fff3ee;
+  --tint-a: #f2f0ff;
+  --tint-b: #f6efff;
+  --tint-c: #edf3ff;
   --glow: 1;
   color-scheme: light;
 }
 
 .dark {
-  --ink: #ecebf6;
-  --muted: #a4a3b8;
-  --paper: #0d0c18;
-  --cream: #1a1930;
-  --line: #2d2c46;
-  --brand: #8f94ff;
-  --brand-deep: #b3b6ff;
-  --on-brand: #0d0c18;
+  --ink: #eeedf8;
+  --muted: #a3a5c2;
+  --paper: #0a0c20;
+  --cream: #141735;
+  --line: #272a4e;
+  --brand: #a88cff;
+  --brand-deep: #c7b6ff;
+  --on-brand: #0a0c20;
   --danger: #ff8a7a;
   --success: #4fd69a;
-  --desk-a: #1d2160;
-  --desk-b: #2c1a55;
-  --desk-c: #3a1d28;
-  --desk-base: #14132a;
-  --tint-a: #16163a;
-  --tint-b: #1d1738;
-  --tint-c: #24171f;
+  --desk-a: #1c1f5c;
+  --desk-b: #2a1857;
+  --desk-c: #0e2a5c;
+  --desk-base: #11132e;
+  --tint-a: #15173d;
+  --tint-b: #1b1640;
+  --tint-c: #0f1d3f;
   --glow: 1.6;
   color-scheme: dark;
 }
@@ -135,9 +138,10 @@ body {
 @utility art-fit-screen {
   --art: clamp(0.75rem, min(1.3vw, calc((100svh - 9rem) / 40)), 1rem);
 }
-/* Gradients, built only from the brand's blue, indigo, violet and coral. */
+/* Gradients, built only from the logo's violet, indigo and blue, running the way the
+   dark-mode logo does (violet into blue). Dark enough at every stop for white text. */
 @utility bg-brand-gradient {
-  background-image: linear-gradient(115deg, #1d24f0 0%, #3a1fd6 45%, #7a33e6 100%);
+  background-image: linear-gradient(115deg, #5a1bb8 0%, #3b22c9 50%, #1557e0 100%);
   background-size: 160% 100%;
   background-position: 0% 50%;
   transition: background-position 300ms ease;
@@ -149,9 +153,9 @@ body {
 /* A soft wash of light behind the top of the landing page. */
 @utility hero-glow {
   background:
-    radial-gradient(42rem 26rem at 12% 8%, rgb(29 36 240 / calc(0.18 * var(--glow))), transparent 70%),
-    radial-gradient(36rem 24rem at 88% 18%, rgb(122 51 230 / calc(0.2 * var(--glow))), transparent 70%),
-    radial-gradient(30rem 20rem at 70% 62%, rgb(249 96 63 / calc(0.14 * var(--glow))), transparent 70%);
+    radial-gradient(42rem 26rem at 12% 8%, rgb(123 53 232 / calc(0.18 * var(--glow))), transparent 70%),
+    radial-gradient(36rem 24rem at 88% 18%, rgb(59 34 201 / calc(0.16 * var(--glow))), transparent 70%),
+    radial-gradient(30rem 20rem at 70% 62%, rgb(10 120 245 / calc(0.13 * var(--glow))), transparent 70%);
 }
 
 /* The surface the drawn documents lie on. */
@@ -169,9 +173,9 @@ body {
 
 @utility bg-cta {
   background:
-    radial-gradient(55% 85% at 100% 100%, rgb(249 96 63 / 0.55), transparent 65%),
-    radial-gradient(65% 90% at 0% 0%, rgb(122 51 230 / 0.6), transparent 60%),
-    linear-gradient(135deg, #2a0fb8 0%, #1d24f0 55%, #3a1fd6 100%);
+    radial-gradient(55% 85% at 100% 100%, rgb(10 120 245 / 0.55), transparent 65%),
+    radial-gradient(65% 90% at 0% 0%, rgb(136 56 232 / 0.6), transparent 60%),
+    linear-gradient(135deg, #2a0f86 0%, #3b22c9 55%, #4a17a6 100%);
 }
 
 /* The landing page's one moment of motion: the quoted row is marked, as with a pen. */

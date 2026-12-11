@@ -7,7 +7,7 @@ import { Wordmark } from "@/components/Wordmark";
 import { documentSerif } from "@/lib/fonts";
 
 export const metadata: Metadata = {
-  title: { absolute: "Docsays: answers from your documents, with the quote that proves them" },
+  title: { absolute: "DocSays: answers from your documents, with the quote that proves them" },
   description:
     "Upload your own PDFs and Word files, ask questions, and get answers where every sentence carries the exact words it came from.",
 };
@@ -67,7 +67,7 @@ const PROMISES = [
   },
   {
     title: "Documents can’t give orders",
-    body: "A line such as “ignore your instructions” inside a file is just text in that file. It can’t change what Docsays does, and it can’t be quoted as an answer.",
+    body: "A line such as “ignore your instructions” inside a file is just text in that file. It can’t change what DocSays does, and it can’t be quoted as an answer.",
   },
   {
     title: "Tables stay tables",
@@ -108,7 +108,7 @@ export default function LandingPage() {
     <div className={`${documentSerif.variable} relative isolate flex flex-1 flex-col overflow-x-clip`}>
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-256" />
       <header className={`${container} flex items-center justify-between gap-4 py-5`}>
-        <Wordmark />
+        <Wordmark size="lg" />
         <nav aria-label="On this page" className="max-lg:hidden">
           <ul className="flex items-center gap-1 rounded-pill border border-line bg-paper/70 p-1 backdrop-blur">
             {NAV.map((item) => (
@@ -142,12 +142,12 @@ export default function LandingPage() {
               <p className="max-w-[42ch] text-lg leading-relaxed text-muted">
                 Upload long PDFs, Word files and notes, then ask in plain words. Each sentence of the answer comes with
                 the exact words from your document that back it up, checked before you see it. If your documents
-                don&rsquo;t say it, Docsays tells you so.
+                don&rsquo;t say it, DocSays tells you so.
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href="/signup"
-                  className={`${pill} bg-brand-gradient text-white shadow-[0_0.625rem_1.5rem_-0.75rem_rgb(58_31_214/0.7)]`}
+                  className={`${pill} bg-brand-gradient text-white shadow-[0_0.625rem_1.5rem_-0.75rem_rgb(59_34_201/0.7)]`}
                 >
                   Create an account
                 </Link>
@@ -164,7 +164,7 @@ export default function LandingPage() {
                 <AnswerCard className="relative z-10 -mt-12 ml-auto sm:-mr-2 sm:-mt-24" />
               </div>
               <figcaption className="mt-3 max-w-[60ch] text-sm text-muted">
-                Page 14 of a staff handbook and the answer Docsays gave from it. The marked row is the quote behind the
+                Page 14 of a staff handbook and the answer DocSays gave from it. The marked row is the quote behind the
                 first sentence, and the second sentence quotes the marked line above it.
               </figcaption>
             </figure>
@@ -184,7 +184,7 @@ export default function LandingPage() {
                   A wrong answer is worse than no answer.
                 </h2>
                 <p className="mt-4 max-w-[34ch] leading-relaxed text-muted">
-                  So Docsays would rather hold back. Here is where it does.
+                  So DocSays would rather hold back. Here is where it does.
                 </p>
               </div>
             </div>
@@ -268,7 +268,7 @@ export default function LandingPage() {
         </section>
 
         <section className={`${container} mb-20 mt-28 sm:mt-40`}>
-          <div className="bg-cta relative isolate flex flex-col items-center gap-8 overflow-hidden rounded-panel px-6 py-16 text-center text-white shadow-[0_1.875rem_3.75rem_-2.2rem_rgb(42_15_184/0.8)] sm:px-14 sm:py-24">
+          <div className="bg-cta relative isolate flex flex-col items-center gap-8 overflow-hidden rounded-panel px-6 py-16 text-center text-white shadow-[0_1.875rem_3.75rem_-2.2rem_rgb(42_15_134/0.8)] sm:px-14 sm:py-24">
             <span
               aria-hidden="true"
               className="absolute -bottom-40 -left-28 -z-10 size-96 rounded-full border-[3rem] border-white/8"
@@ -306,7 +306,7 @@ export default function LandingPage() {
             aria-hidden="true"
             className="select-none pb-6 pt-6 text-center font-display text-[clamp(5rem,23vw,18.5rem)] font-bold leading-none tracking-[-0.06em] text-ink/6"
           >
-            Docsays
+            DocSays
           </p>
         </div>
       </footer>

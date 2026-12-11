@@ -8,7 +8,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 const BUTTON_LOOK = {
   // A fixed deep gradient: white text reads on it in both themes.
   primary:
-    "bg-brand-gradient text-white shadow-[0_0.5rem_1.25rem_-0.75rem_rgb(58_31_214/0.8)] disabled:bg-none disabled:bg-cream disabled:text-muted disabled:shadow-none",
+    "bg-brand-gradient text-white shadow-[0_0.5rem_1.25rem_-0.75rem_rgb(59_34_201/0.8)] disabled:bg-none disabled:bg-cream disabled:text-muted disabled:shadow-none",
   secondary: "border border-line bg-paper text-ink hover:border-ink",
   danger: "bg-danger text-paper hover:opacity-90",
 } as const;

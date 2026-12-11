@@ -15,9 +15,9 @@ const beVietnam = Be_Vietnam_Pro({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Docsays", template: "%s · Docsays" },
+  title: { default: "DocSays", template: "%s · DocSays" },
   description: "Ask questions of your own documents and get answers you can check.",
-  appleWebApp: { capable: true, title: "Docsays", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "DocSays", statusBarStyle: "default" },
 };
 
 /** Phones: use the whole screen (content keeps clear of notches via safe-area insets). */
@@ -27,7 +27,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d0c18" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0c20" },
   ],
 };
 
