@@ -287,41 +287,33 @@ The main ones. Each is argued, with what it costs, in [DECISIONS.md](DECISIONS.m
 
 ## Deployment notes
 
-No hosting target has been chosen yet ("hosting we will figure out later"), and Docker
-Compose is deferred, so **this is a plan, not a tested deployment.** What is verified:
-`pnpm run build` builds both apps, and the built API (`node api/dist/server.js`) starts
-in production mode, applies migrations and answers `/api/health`.
+The API runs on the owner's VPS (200.97.185.104) at https://docsays-api.astrylx.com; the
+web app runs on Vercel at https://docsays-nu.vercel.app and forwards `/api/*` there, so
+cookies stay same-origin (D6). Why and at what cost: [DECISIONS D55](DECISIONS.md).
 
-**What the app needs from a host**
+| File | What it does |
+|---|---|
+| `deploy/server-setup.sh` | Once, as root: Docsays's own pgvector Postgres (database `docsays`, 127.0.0.1:5442), `shared/api.env` with random passwords, deploy wrapper, first deploy, nginx + HTTPS, and the GitHub Actions key |
+| `deploy/deploy.sh` | Each push to main: new release, install and build the API, fetch models, migrate, switch, health check, roll back on failure |
+| `deploy/postgres/docker-compose.yml` | The database container |
+| `deploy/ecosystem.config.cjs` | The pm2 process for the API |
+| `deploy/nginx/docsays-api.conf` | The public host; only `/api/` is served |
+| `.github/workflows/deploy.yml` | Typecheck, build and test the API against pgvector, then deploy |
 
-- **PostgreSQL 16+ with pgvector**, and an owner login that can `CREATE ROLE`. The
-  migration runner creates `docsays_app` itself and never needs superuser after that
-  (AI_LOG 7). Several free managed PostgreSQL services offer pgvector; check that the
-  owner role can create roles.
-- **One long-running Node 22 process for the API.** It runs the ingest worker and spawns
-  the parsing sandbox, so serverless functions do not fit. Plan for about 2 GB of memory:
-  the local models live in the API process, and each parse gets its own child process
-  with a heap limit of `PARSE_MEMORY_MB` (1024 by default). It also needs a writable `MODEL_CACHE_DIR` (or the
-  models re-download on each start; `pnpm --filter @docsays/api run models` fetches them
-  at build time).
-- **The Next.js server** (`next start`). `API_INTERNAL_URL` is read at **build** time,
-  because rewrites are compiled in, so build the web app with the API's private address.
-- **Request bodies up to 55 MB and long-lived streaming responses** through every proxy
-  in front (uploads and answer streams).
+**First time**
 
-**Settings for production** (see `.env.example`)
+1. DNS: an A record `docsays-api.astrylx.com` → `200.97.185.104`.
+2. On the server:
+   `scp deploy/server-setup.sh root@200.97.185.104:/root/docsays-setup.sh` and
+   `ssh -t root@200.97.185.104 bash /root/docsays-setup.sh`. It asks you to add a
+   read-only deploy key in GitHub and for the Groq key, and prints `DEPLOY_SSH_KEY`.
+3. GitHub: add `DEPLOY_SSH_KEY` as an Actions secret on MeczBoyOP/DocSays.
+4. Vercel: set `API_INTERNAL_URL=https://docsays-api.astrylx.com` and redeploy.
 
-- `NODE_ENV=production`, `COOKIE_SECURE=true` (enforced).
-- `WEB_ORIGIN` = the public URL of the web app, exactly.
-- `TRUST_PROXY=1` only behind a load balancer that sets `X-Forwarded-For` (D15).
-- `GROQ_API_KEY` as a secret in the host's settings, never in the image.
-
-**Recommended shape:** run the web app and the API as two processes in one container or
-service, with the API on a private port and only Next.js public. This keeps the
-same-origin cookie design (D6) without any cross-site configuration. Before choosing a
-free host, check its current memory, sleep-on-idle, request-size and streaming limits
-against the list above. Then write the Dockerfile and Compose file, and run the
-fresh-clone test the plan asked for (still to do).
+**What the API needs from a host** (still true anywhere): PostgreSQL 16+ with pgvector and
+an owner login that can `CREATE ROLE`; one long-running Node 22+ process (the ingest
+worker and parsing sandbox rule out serverless) with about 2 GB of memory and a writable
+`MODEL_CACHE_DIR`; request bodies up to 55 MB and streaming responses through every proxy.
 
 ## AI setup
 

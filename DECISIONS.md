@@ -498,3 +498,34 @@ phone it is the only always-visible way back to the chat.
 
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).
+
+## Hosting
+
+**D55. The API on the owner's VPS, the web app on Vercel.** Owner's call (2026-12-11):
+the web app stays on Vercel (https://docsays-nu.vercel.app) and only the backend goes on
+the server that already runs Astrylx and DocuneX (200.97.185.104), set up the same way
+they are: `deploy/server-setup.sh` once as root, then GitHub Actions runs
+`deploy/deploy.sh` as `deploy` on every push to main (a forced-command key, a release per
+commit, migrations before the switch, health check and rollback).
+
+- **Its own Postgres.** A `pgvector/pgvector:pg17` container (`deploy/postgres`) on
+  127.0.0.1:5442 with a database named `docsays`, not the shared `/opt/postgres` Astrylx
+  uses: that image may lack pgvector, and swapping it would put another site at risk.
+  Its superuser is the owner role for migrations; the API logs in as `docsays_app`.
+  Both passwords are random, kept in root- and deploy-only files on the server.
+- **Same-origin cookies kept (D6).** Vercel's rewrite forwards `/api/*` to
+  https://docsays-api.astrylx.com, so the browser still sees one origin. `API_INTERNAL_URL`
+  is set in Vercel and needs a redeploy to change (rewrites are fixed at build).
+- **`TRUST_PROXY=1` with nginx overwriting `X-Forwarded-For`.** The API host is public, so
+  any address a caller puts in the header could be forged; nginx replaces it with its
+  real caller. Cost: per-address limits count per Vercel edge address, not per browser.
+  Chat and upload limits are per user and login is per email, so this touches only the
+  per-address auth limit.
+- **No database backups.** A backup keeps deleted documents, which would break "deleted
+  means gone" (invariant 5). Cost: a lost disk loses everything. Revisit with an expiring,
+  encrypted backup if that becomes the bigger risk.
+- **Not yet verified on the server.** Rehearsed locally: the deploy's install, build and
+  migration steps on an exported commit, then the built API against a fresh pgvector
+  container (8 migrations, `docsays_app` with no superuser or BYPASSRLS, `/api/health`
+  ok). Unchecked: Vercel's limits on request size and streaming through an external
+  rewrite. Upload a large PDF once it is live.

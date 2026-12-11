@@ -1,0 +1,30 @@
+# Docsays's own PostgreSQL with pgvector. server-setup.sh installs this file to
+# /opt/docsays-postgres and keeps the superuser password in the .env next to it
+# (root only). It is separate from the shared /opt/postgres that Astrylx uses, so
+# Docsays gets pgvector without changing the image under another site.
+#
+# Bound to 127.0.0.1: only the API on this machine can reach it, never the internet.
+name: docsays-postgres
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: docsays-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/docsays-postgres/.env}
+      POSTGRES_DB: docsays
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d docsays"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata:

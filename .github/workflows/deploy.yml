@@ -1,0 +1,95 @@
+name: CI / Deploy API
+
+# Every push and pull request is checked. Pushes to main then ship the API to
+# 200.97.185.104 (https://docsays-api.astrylx.com): the server builds the release
+# itself and only switches to it once it is healthy. The web app is deployed by
+# Vercel, not here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Deploys queue rather than overlap.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: docsays
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Throwaway CI database; the tests build their own docsays_test from migrations.
+      MIGRATION_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/docsays
+      DATABASE_URL: postgres://docsays_app:ci-only-app-password@127.0.0.1:5432/docsays
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: .cache/models
+          key: models-${{ hashFiles('api/src/ai/*.ts') }}
+      - run: pnpm install --frozen-lockfile --filter "@docsays/api..."
+      - run: pnpm --filter @docsays/shared --filter @docsays/api run typecheck
+      - run: pnpm --filter @docsays/api run build
+      - run: pnpm --filter @docsays/api run test
+      - run: bash -n deploy/deploy.sh && bash -n deploy/server-setup.sh
+
+  deploy:
+    needs: [api]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://docsays-api.astrylx.com/api/health
+    steps:
+      - name: Deploy over SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::warning::DEPLOY_SSH_KEY is not set, so nothing was deployed. Run deploy/server-setup.sh on the server and add the key it prints."
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # The server's host key, pinned: never trust whatever answers. On the server,
+          # `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` shows its fingerprint.
+          echo '200.97.185.104 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDwblsrh0X7zt30MP3uSNuKjuJJLc9U4FaTYppmhCWr3' > ~/.ssh/known_hosts
+          # The key on the server is pinned to the Docsays deploy script; the
+          # command sent here is ignored.
+          ssh -o BatchMode=yes -o ServerAliveInterval=30 deploy@200.97.185.104 deploy
+
+      - name: Check the live API
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          [ -n "$DEPLOY_SSH_KEY" ] || exit 0
+          for i in $(seq 1 10); do
+            if curl -fsS https://docsays-api.astrylx.com/api/health | grep -q '"status":"ok"'; then
+              echo "Live"; exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::https://docsays-api.astrylx.com/api/health did not answer ok"
+          exit 1

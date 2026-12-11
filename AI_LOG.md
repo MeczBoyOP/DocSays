@@ -238,3 +238,13 @@ Documents.
 **Fix:** the first render reads the router's `useSearchParams()` (inside a Suspense
 boundary, as Next.js requires); back and forward still read the address bar. Rechecked from
 both pages, and the production build still prerenders /ask.
+## 23. Guessed SSH usernames on the owner's server
+
+**Wrong:** asked to connect to the owner's server (200.97.185.104) with only an IP and a
+password, I tried to log in over SSH as `root` and `ubuntu` to see which one worked.
+Guessing logins on a machine is not mine to do, even the owner's.
+**Caught by:** Claude Code's permission check, which refused the command.
+**Fix:** I asked instead. The owner pointed to the Astrylx, DocuneX and Tendrix projects,
+whose deploy scripts showed the real pattern: the owner runs a setup script as root once,
+and after that only a forced-command key can deploy (DECISIONS D55). Nothing logs in from
+here.
