@@ -315,11 +315,29 @@ export async function switchToVersion(
     input.documentId,
     input.versionId,
   ]);
+  await indexTerms(db, input.versionId);
   return 'current';
+}
+
+/**
+ * The distinct words (4 to 40 letters) of a version's passages, for correcting misspelt
+ * questions towards words the user's documents contain. Same rule as migration 0006.
+ */
+async function indexTerms(db: UserDb, versionId: string): Promise<void> {
+  await db.query(
+    `INSERT INTO version_terms (version_id, user_id, document_id, term)
+     SELECT DISTINCT c.version_id, c.user_id, c.document_id, w.term
+       FROM chunks c
+      CROSS JOIN LATERAL regexp_split_to_table(lower(c.content), '[^[:alpha:]]+') AS w(term)
+      WHERE c.version_id = $1 AND char_length(w.term) BETWEEN 4 AND 40
+     ON CONFLICT DO NOTHING`,
+    [versionId],
+  );
 }
 
 /** A replaced version keeps its row (old answers can say "based on version 2"), nothing else. */
 async function retireVersion(db: UserDb, versionId: string): Promise<void> {
+  await db.query('DELETE FROM version_terms WHERE version_id = $1', [versionId]);
   await db.query('DELETE FROM chunks WHERE version_id = $1', [versionId]);
   await db.query('DELETE FROM version_files WHERE version_id = $1', [versionId]);
   await db.query(

@@ -29,6 +29,7 @@ import {
   searchPassages,
   type Candidate,
 } from './retrieve.js';
+import { correctQuestion } from './spelling.js';
 import { verifyDraft, type Source, type VerifiedAnswer } from './verify.js';
 
 export interface AnswerModels {
@@ -178,19 +179,33 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
       }
     }
 
-    // 2. Hybrid search over current versions, then rerank.
+    // 2. Hybrid search over current versions, then rerank. A misspelt word ("deploment")
+    // is searched as the closest word the user's documents contain ("deployment"); the
+    // full-text search keeps the typed words too. The answering model still gets the
+    // question as asked, so a wrong correction can only cost recall, never words.
     emit({ type: 'stage', stage: 'searching' });
-    const queryVector = await embedQuestion(models.embedder, standalone);
+    const scope = request.documentIds.length > 0 ? request.documentIds : null;
+    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: standalone, documentIds: scope }));
+    const searchText = spelled.text;
+    if (spelled.corrections.length > 0) {
+      log.corrections = spelled.corrections.length;
+      const updated = await withUser(userId, async (db) => {
+        await chats.setStandaloneQuestion(db, questionId, searchText);
+        return chats.getMessage(db, questionId);
+      });
+      if (updated) emit({ type: 'question', message: updated });
+    }
+    const queryVector = await embedQuestion(models.embedder, searchText);
     signal.throwIfAborted();
     const rows = await withUser(userId, (db) =>
       searchPassages(db, {
-        question: standalone,
+        question: spelled.corrections.length > 0 ? `${standalone} ${searchText}` : standalone,
         queryVector,
-        documentIds: request.documentIds.length > 0 ? request.documentIds : null,
+        documentIds: scope,
       }),
     );
     emit({ type: 'stage', stage: 'reading' });
-    const candidates = await rerank(models.reranker, standalone, rows);
+    const candidates = await rerank(models.reranker, searchText, rows);
     signal.throwIfAborted();
     const best = candidates[0]?.score ?? 0;
     const bestSimilarity = Math.max(-1, ...candidates.map((c) => c.similarity));
@@ -202,7 +217,7 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
     // single passage "answers" it, so its search scores say little. Which documents: the
     // ones chosen for the question, else those the search ranked closest.
     let opening: Awaited<ReturnType<typeof openingPassages>> = [];
-    if (isOverviewQuestion(request.question) || isOverviewQuestion(standalone)) {
+    if (isOverviewQuestion(request.question) || isOverviewQuestion(searchText)) {
       const documents =
         request.documentIds.length > 0
           ? request.documentIds.slice(0, OPENING_DOCUMENTS)

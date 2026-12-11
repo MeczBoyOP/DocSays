@@ -390,6 +390,59 @@ describe('follow-up questions', () => {
   });
 });
 
+describe('misspelt questions', () => {
+  const RELEASE = 'The deployment flow has three steps: build the image, run the checks, then promote it to production.';
+
+  it('searches "deploment" as "deployment", the word the documents use, and keeps the question as typed', async () => {
+    const alice = await newUser();
+    await addDocument(alice, 'release.md', RELEASE);
+    const chatId = await newChat(alice);
+    modelAnswers([{ text: 'The deployment flow has three steps.', needle: 'deployment', quote: 'The deployment flow has three steps' }]);
+
+    const { events, answer } = await ask(alice, chatId, 'what is th deploment flow ?');
+    expect(answer?.status).toBe('verified');
+    // The question is shown again with what was searched.
+    const questions = events.filter((e): e is Extract<AnswerEvent, { type: 'question' }> => e.type === 'question');
+    expect(questions.at(-1)?.message).toMatchObject({ content: 'what is th deploment flow ?', standaloneQuestion: 'what is th deployment flow ?' });
+    // The answering model gets the question exactly as asked.
+    const prompt = answeringCalls()[0]!.messages[1]!.content as string;
+    expect(prompt).toContain('what is th deploment flow ?');
+    const saved = await alice.get(`/api/chats/${chatId}`);
+    expect(saved.body.messages[0].standaloneQuestion).toBe('what is th deployment flow ?');
+  });
+
+  it('leaves correctly spelt questions alone, and never corrects towards words of a replaced version', async () => {
+    const alice = await newUser();
+    const v1 = await addDocument(alice, 'release.md', 'Every zeppelin launch needs a permit.');
+    await addDocument(alice, 'release.md', RELEASE, { mode: 'new_version', documentId: v1.documentId });
+    const terms = await owner.query('SELECT term FROM version_terms WHERE document_id = $1', [v1.documentId]);
+    expect(terms.rows.map((r) => r.term)).toContain('deployment');
+    expect(terms.rows.map((r) => r.term)).not.toContain('zeppelin');
+    expect((await owner.query('SELECT 1 FROM version_terms WHERE version_id = $1', [v1.versionId])).rowCount).toBe(0);
+
+    const chatId = await newChat(alice);
+    models.llm.reply = () => JSON.stringify({ not_found: true, sentences: [] });
+    const { events } = await ask(alice, chatId, 'How does a zepelin launch work?');
+    expect(events.filter((e) => e.type === 'question')).toHaveLength(1);
+    const { events: plain } = await ask(alice, chatId, 'What is the deployment flow?');
+    expect(plain.filter((e) => e.type === 'question')).toHaveLength(1);
+  });
+
+  it("uses only the asking user's words, and deleting the document removes them", async () => {
+    const alice = await newUser();
+    const { documentId } = await addDocument(alice, 'release.md', RELEASE);
+    const bob = await newUser();
+    await addDocument(bob, 'notes.md', 'Lunch is at noon.');
+    const chatId = await newChat(bob);
+    const { events, answer } = await ask(bob, chatId, 'what is th deploment flow ?');
+    expect(events.filter((e) => e.type === 'question')).toHaveLength(1);
+    expect(answer?.status).toBe('not_found');
+
+    expect((await alice.delete(`/api/documents/${documentId}`)).status).toBe(204);
+    expect((await owner.query('SELECT 1 FROM version_terms WHERE document_id = $1', [documentId])).rowCount).toBe(0);
+  });
+});
+
 describe('versions', () => {
   it('answers only from the current version', async () => {
     const alice = await newUser();

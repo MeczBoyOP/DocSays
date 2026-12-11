@@ -66,8 +66,10 @@ Each question goes through these steps:
 
 1. **Rewrite.** A follow-up such as "and in 2023?" is rewritten to stand alone using the
    chat so far (fast free model). If that fails, the question is searched as typed.
-2. **Search.** Vector search and full-text search run over the current version of each
-   document only, and their results are merged by rank. A local cross-encoder
+2. **Search.** A misspelt word ("deploment") is first corrected to the closest word your
+   own documents contain ("deployment"); the question shows "Searched as: …". Vector
+   search and full-text search then run over the current version of each document only,
+   and their results are merged by rank. A local cross-encoder
    (`Xenova/ms-marco-MiniLM-L-6-v2`, about 23 MB, downloaded on the first question) then
    rereads the top 20 passages and scores each one against the question.
 3. **Gate 1.** If no passage is close enough in meaning (`ANSWER_MIN_SIMILARITY`) and none

@@ -302,5 +302,19 @@ answer that quotes it. Colours and gradients use only the brand's blue, indigo, 
 coral (the ViralLens reference), plus highlighter yellow for quotes. It works down to
 320px wide.
 
+**D42. Misspelt questions are corrected towards the user's own words.** "what is th
+deploment flow ?" found nothing by exact words and little by meaning (the embedding model
+splits an unknown word into meaningless pieces). Each current version's distinct words go
+into `version_terms` (RLS like every user table, written and removed inside the version
+switch, deleted with the document). A question word found in none of them, in any form
+(English stem, so "employees" matches "employee"), is replaced by the closest one: trigram
+similarity at least 0.3, then at most 1 edit for words of up to 5 letters, 2 up to 9, 3
+beyond. Search, the reranker and the embedding use the corrected text; the full-text search
+also keeps the typed words; the answering model gets the question exactly as typed, so a
+wrong correction can cost recall but cannot put words in the user's mouth. The user sees
+"Searched as: …". A spelling model or the LLM was not used: they would need a key or a
+download, and could correct towards words the documents do not contain. When a follow-up
+is rewritten by the LLM anyway, it is also asked to fix obvious spelling.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

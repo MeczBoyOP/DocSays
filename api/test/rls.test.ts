@@ -241,6 +241,11 @@ describe('every table derived from a document, on its own', () => {
        VALUES ($1, $2, $3, 0, 'text', 'file', 'Alice private text', array_fill(0.1, ARRAY[768])::vector)`,
       [alice, aliceDoc, aliceVersion],
     );
+    await owner.query("INSERT INTO version_terms (version_id, user_id, document_id, term) VALUES ($1, $2, $3, 'private')", [
+      aliceVersion,
+      alice,
+      aliceDoc,
+    ]);
     const chat = await owner.query("INSERT INTO chats (user_id, title) VALUES ($1, 'Alice chat') RETURNING id", [alice]);
     aliceChat = chat.rows[0].id;
     const message = await owner.query(
@@ -264,6 +269,7 @@ describe('every table derived from a document, on its own', () => {
       ['document_versions', 'id', aliceVersion],
       ['version_files', 'version_id', aliceVersion],
       ['chunks', 'version_id', aliceVersion],
+      ['version_terms', 'version_id', aliceVersion],
       ['chats', 'id', aliceChat],
       ['messages', 'id', aliceMessage],
       ['message_citations', 'message_id', aliceMessage],
@@ -438,7 +444,7 @@ describe('every table', () => {
     const reachable = rows.filter((table) => table.app_can_access).map((table) => table.table_name);
     expect(reachable).toContain('documents');
     for (const closed of ['users', 'sessions', 'schema_migrations', 'ingest_jobs']) expect(reachable).not.toContain(closed);
-    for (const open of ['document_versions', 'version_files', 'chunks', 'chats', 'messages', 'message_citations']) {
+    for (const open of ['document_versions', 'version_files', 'chunks', 'version_terms', 'chats', 'messages', 'message_citations']) {
       expect(reachable).toContain(open);
     }
   });
@@ -472,7 +478,16 @@ describe('every table', () => {
     const tables = rows.map((row) => row.table_name);
     expect(new Set(tables).size, 'one policy per table').toBe(tables.length);
     expect(tables).toEqual(
-      expect.arrayContaining(['documents', 'document_versions', 'version_files', 'chunks', 'chats', 'messages', 'message_citations']),
+      expect.arrayContaining([
+        'documents',
+        'document_versions',
+        'version_files',
+        'chunks',
+        'version_terms',
+        'chats',
+        'messages',
+        'message_citations',
+      ]),
     );
     const ownerCheck = /^\(user_id = \( SELECT app_user_id\(\) AS app_user_id\)\)$/;
     for (const row of rows) {

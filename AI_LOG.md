@@ -167,3 +167,14 @@ question.
 **Caught by:** a diagnostic script for item 15 that loaded the models with downloads off.
 **Fix:** one helper for both models: with downloads off, local files are allowed and the
 local model path is the cache folder. Checked by loading both models with downloads off.
+
+## 17. Edited a migration the dev server had already applied (typo correction)
+**Wrong:** I wrote `0006_terms.sql`, then changed its GRANT line a minute later. The
+owner's running API restarts on file changes and applies new migrations, so it had already
+recorded the first draft's checksum. The migrator refuses edited migrations: the owner's
+next restart would have failed.
+**Caught by:** checking `schema_migrations` in the dev database before changing the
+migration a second time, and comparing checksums.
+**Fix:** restored 0006 byte for byte (checksum matches again) and put every later change in
+`0007_term_stems.sql`. Rule from now on: once a migration file exists while the dev server
+runs, treat it as applied.
