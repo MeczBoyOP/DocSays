@@ -6,8 +6,20 @@ import type { NextConfig } from "next";
 // Note: rewrites are resolved at build time, so set API_INTERNAL_URL when building.
 // On Vercel there is no API beside the app: without the variable every /api call would go
 // to 127.0.0.1, which Vercel refuses (404), so the build stops instead.
-if (process.env.VERCEL && !process.env.API_INTERNAL_URL) {
-  throw new Error("Set API_INTERNAL_URL (for example https://docsays-api.astrylx.com) in the Vercel project, then redeploy.");
+// A loopback or private address is the same mistake (the local .env value copied over).
+if (process.env.VERCEL) {
+  const host = (() => {
+    try {
+      return new URL(process.env.API_INTERNAL_URL ?? "").hostname;
+    } catch {
+      return "";
+    }
+  })();
+  if (!host || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|0\.0\.0\.0)/.test(host)) {
+    throw new Error(
+      "On Vercel, API_INTERNAL_URL must be the public API address (for example https://docsays-api.astrylx.com), not a local one.",
+    );
+  }
 }
 const apiUrl = (process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
 

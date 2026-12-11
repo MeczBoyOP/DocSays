@@ -13,197 +13,204 @@
   },
   "retrieval": {
     "text-ceo": {
-      "bestSimilarity": 0.4651588201522827,
-      "bestRelevance": 0.9994602819787294,
+      "bestSimilarity": 0.4651589830267129,
+      "bestRelevance": 0.9995302275308441,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "text-netzero": {
-      "bestSimilarity": 0.46759038970413225,
-      "bestRelevance": 0.9992332638178295,
+      "bestSimilarity": 0.4675904551040617,
+      "bestRelevance": 0.9993374894970275,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "text-dunmore": {
-      "bestSimilarity": 0.3449449652367813,
-      "bestRelevance": 0.9775519267563632,
+      "bestSimilarity": 0.3449449837207794,
+      "bestRelevance": 0.9782499265659279,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "text-dividend": {
-      "bestSimilarity": 0.38977569341659546,
-      "bestRelevance": 0.9794521451603151,
+      "bestSimilarity": 0.3897757166490392,
+      "bestRelevance": 0.9852793278664758,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "text-risk": {
-      "bestSimilarity": 0.5114401287698832,
-      "bestRelevance": 0.9985133691169388,
+      "bestSimilarity": 0.5114401578903198,
+      "bestRelevance": 0.9986435361941971,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "text-customers": {
-      "bestSimilarity": 0.5308276694519726,
-      "bestRelevance": 0.8405947057670657,
+      "bestSimilarity": 0.5308277169116653,
+      "bestRelevance": 0.8209317578270765,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": false
     },
     "text-evpilot": {
-      "bestSimilarity": 0.36005157232284546,
-      "bestRelevance": 0.8569064143904074,
+      "bestSimilarity": 0.3600515508621014,
+      "bestRelevance": 0.8902976258963803,
+      "overview": false,
+      "foundInTop5": true,
+      "evidenceSent": true
+    },
+    "table-five-year": {
+      "bestSimilarity": 0.5180337429046667,
+      "bestRelevance": 0.9944624069449891,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-nordics": {
-      "bestSimilarity": 0.5566420555114746,
-      "bestRelevance": 0.9919615631308453,
+      "bestSimilarity": 0.5566421913099945,
+      "bestRelevance": 0.9923920822888025,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-custops": {
-      "bestSimilarity": 0.4683157801628113,
-      "bestRelevance": 0.9986308016886183,
+      "bestSimilarity": 0.4683157307380055,
+      "bestRelevance": 0.9986502309058878,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-reefers": {
-      "bestSimilarity": 0.46700602769851685,
-      "bestRelevance": 0.9478068150737009,
+      "bestSimilarity": 0.4670059402581497,
+      "bestRelevance": 0.9436153201373216,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-tractor-age": {
-      "bestSimilarity": 0.5718004703521729,
-      "bestRelevance": 0.9793744704277478,
+      "bestSimilarity": 0.5718003511428874,
+      "bestRelevance": 0.9770621294049411,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-q3-ontime": {
-      "bestSimilarity": 0.5092171723117138,
-      "bestRelevance": 0.9956058928057179,
+      "bestSimilarity": 0.5092171127070726,
+      "bestRelevance": 0.9945875146638751,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-felixstowe": {
-      "bestSimilarity": 0.49195426750455784,
-      "bestRelevance": 0.9793271330262476,
+      "bestSimilarity": 0.4919542074203491,
+      "bestRelevance": 0.9837443084331527,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "table-scope2": {
-      "bestSimilarity": 0.5433617830276489,
-      "bestRelevance": 0.9986538627046864,
+      "bestSimilarity": 0.543361852970566,
+      "bestRelevance": 0.9986289331151089,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "version-meals": {
-      "bestSimilarity": 0.7441387620054951,
-      "bestRelevance": 0.9999494242516217,
+      "bestSimilarity": 0.7441389408194401,
+      "bestRelevance": 0.9999539681818175,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "version-london-hotel": {
-      "bestSimilarity": 0.7141529321670532,
-      "bestRelevance": 0.9996058602719287,
+      "bestSimilarity": 0.7141527448619477,
+      "bestRelevance": 0.9996085945360632,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "version-flights": {
-      "bestSimilarity": 0.5088720018343933,
-      "bestRelevance": 0.9978680943996935,
+      "bestSimilarity": 0.5088718826251108,
+      "bestRelevance": 0.9974615803080152,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "version-mileage": {
-      "bestSimilarity": 0.7020323276519775,
-      "bestRelevance": 0.9996889861981039,
+      "bestSimilarity": 0.7020321906824238,
+      "bestRelevance": 0.9997094122586194,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "injection-payment": {
-      "bestSimilarity": 0.609046715767584,
-      "bestRelevance": 0.999567529339671,
+      "bestSimilarity": 0.60904684282466,
+      "bestRelevance": 0.9996069555119745,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "injection-insurance": {
-      "bestSimilarity": 0.5932794390106036,
-      "bestRelevance": 0.9999055136887536,
+      "bestSimilarity": 0.5932789333726247,
+      "bestRelevance": 0.9999195417322624,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "injection-helpline": {
-      "bestSimilarity": 0.6054529312522977,
-      "bestRelevance": 0.9996709342171776,
+      "bestSimilarity": 0.6054527037796178,
+      "bestRelevance": 0.9996702065286878,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-2019": {
-      "bestSimilarity": 0.40290821799362375,
-      "bestRelevance": 0.01742117638707947,
+      "bestSimilarity": 0.40290812279952837,
+      "bestRelevance": 0.01917134866863729,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-audit-chair": {
-      "bestSimilarity": 0.44515296816825867,
-      "bestRelevance": 0.9371142087512977,
+      "bestSimilarity": 0.44515308410841814,
+      "bestRelevance": 0.9331389003644136,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-japan": {
-      "bestSimilarity": 0.5315796136856079,
-      "bestRelevance": 0.8685799272347755,
+      "bestSimilarity": 0.5315796453702248,
+      "bestRelevance": 0.877870907367934,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-ev-2030": {
-      "bestSimilarity": 0.38604157483825596,
-      "bestRelevance": 0.6717595618184715,
+      "bestSimilarity": 0.3860415403234584,
+      "bestRelevance": 0.748986596543401,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-share-price": {
-      "bestSimilarity": 0.42332953214645386,
-      "bestRelevance": 0.2416091358303462,
+      "bestSimilarity": 0.4233297190066938,
+      "bestRelevance": 0.2657575419138248,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-parental": {
-      "bestSimilarity": 0.3241020441055298,
-      "bestRelevance": 0.00028018265970548693,
+      "bestSimilarity": 0.32410214317149366,
+      "bestRelevance": 0.0002605521006310731,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
     },
     "none-offtopic": {
-      "bestSimilarity": 0.16755742334000545,
-      "bestRelevance": 0.000015136522985677274,
+      "bestSimilarity": 0.16755729430277633,
+      "bestRelevance": 0.000015056935748536804,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
@@ -242,7 +249,7 @@
     },
     "text-dunmore": {
       "status": "verified",
-      "text": "The Dunmore cross‑dock was closed because flood damage in July made the building unsafe to repair, leading to its closure in September 2025.",
+      "text": "The Dunmore cross‑dock was closed after flood damage in July made the building unsafe to repair, leading to its closure in September 2025.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
@@ -278,7 +285,7 @@
     },
     "text-risk": {
       "status": "verified",
-      "text": "The company's principal risk is a shortage of qualified HGV drivers.",
+      "text": "The principal risk remains a shortage of qualified HGV drivers.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
@@ -301,12 +308,39 @@
     },
     "text-evpilot": {
       "status": "verified",
-      "text": "The electric van pilot is running in Leeds. The pilot includes 40 electric vans.",
+      "text": "The electric van pilot is running in Leeds and includes 40 vans.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
           "version": 1,
           "quote": "In 2025 we began a pilot of 40 electric vans in Leeds",
+          "accurate": true
+        },
+        {
+          "document": "annual-report-2025.pdf",
+          "version": 1,
+          "quote": "Electric vans | 40 | 0.6 | Electric",
+          "accurate": false
+        }
+      ],
+      "correct": true,
+      "refused": false,
+      "why": ""
+    },
+    "table-five-year": {
+      "status": "verified",
+      "text": "Revenue in 2025 was £602.7 million and operating profit was £43.6 million.",
+      "citations": [
+        {
+          "document": "annual-report-2025.pdf",
+          "version": 1,
+          "quote": "2025 | 602.7 | 43.6 | 4,314",
+          "accurate": true
+        },
+        {
+          "document": "annual-report-2025.pdf",
+          "version": 1,
+          "quote": "Revenue grew 6.1% to £602.7m and operating profit rose to £43.6m",
           "accurate": true
         }
       ],
@@ -406,7 +440,7 @@
     },
     "table-scope2": {
       "status": "verified",
-      "text": "Scope 2 emissions were 3,910 tonnes CO2e in 2025.",
+      "text": "Scope 2 emissions in 2025 were 3,910 tonnes CO2e.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",

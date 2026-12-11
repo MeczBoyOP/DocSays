@@ -1,6 +1,6 @@
 # Eval results
 
-Run 2026-12-11 12:12 UTC. 28 questions over 3 documents (one replaced by a second version).
+Run 2026-12-11 18:53 UTC. 29 questions over 3 documents (one replaced by a second version).
 Chat model: openai/gpt-oss-120b (fallbacks: qwen/qwen3.8-27b, openai/gpt-oss-20b). Embedder: MongoDB/mdbr-leaf-ir. Reranker: Xenova/ms-marco-MiniLM-L-6-v2.
 Gate 1 in force: similarity >= 0.31 or relevance >= 0.75.
 
@@ -8,18 +8,18 @@ Gate 1 in force: similarity >= 0.31 or relevance >= 0.75.
 
 | Measure | Result |
 | --- | --- |
-| Answer correctness (answerable questions) | 19 / 20 (95%) |
-| Citation accuracy (citations pointing at the right document and version, quoting the evidence) | 19 / 20 (95%) |
-| Answerable questions with at least one accurate citation | 19 / 20 (95%) |
+| Answer correctness (answerable questions) | 20 / 21 (95%) |
+| Citation accuracy (citations pointing at the right document and version, quoting the evidence) | 21 / 23 (91%) |
+| Answerable questions with at least one accurate citation | 20 / 21 (95%) |
 | Correct refusals (unanswerable questions) | 8 / 8 (100%); 1 at Gate 1, the rest by the model |
-| False refusals (answerable, but "not found") | 1 / 20 |
-| Retrieval: expected document in the top 5 passages | 20 / 20 |
-| Retrieval: a passage with the evidence among those the model reads | 19 / 20 |
+| False refusals (answerable, but "not found") | 1 / 21 |
+| Retrieval: expected document in the top 5 passages | 21 / 21 |
+| Retrieval: a passage with the evidence among those the model reads | 20 / 21 |
 
 | Category | Scored | Correct | Rate |
 | --- | --- | --- | --- |
 | text | 7 | 6 | 86% |
-| table | 7 | 7 | 100% |
+| table | 8 | 8 | 100% |
 | version | 4 | 4 | 100% |
 | injection | 2 | 2 | 100% |
 | unanswerable | 8 | 8 | 100% |
@@ -33,25 +33,26 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 | none-offtopic | unanswerable | 0.168 | 0.000 | no | no |
 | none-parental | unanswerable | 0.324 | 0.000 | yes | yes |
 | text-dunmore | text | 0.345 | 0.978 | yes | yes |
-| text-evpilot | text | 0.360 | 0.857 | yes | yes |
-| none-ev-2030 | unanswerable | 0.386 | 0.672 | yes | yes |
-| text-dividend | text | 0.390 | 0.979 | yes | yes |
-| none-2019 | unanswerable | 0.403 | 0.017 | yes | yes |
-| none-share-price | unanswerable | 0.423 | 0.242 | yes | yes |
-| none-audit-chair | unanswerable | 0.445 | 0.937 | yes | yes |
-| text-ceo | text | 0.465 | 0.999 | yes | yes |
-| table-reefers | table | 0.467 | 0.948 | yes | yes |
+| text-evpilot | text | 0.360 | 0.890 | yes | yes |
+| none-ev-2030 | unanswerable | 0.386 | 0.749 | yes | yes |
+| text-dividend | text | 0.390 | 0.985 | yes | yes |
+| none-2019 | unanswerable | 0.403 | 0.019 | yes | yes |
+| none-share-price | unanswerable | 0.423 | 0.266 | yes | yes |
+| none-audit-chair | unanswerable | 0.445 | 0.933 | yes | yes |
+| text-ceo | text | 0.465 | 1.000 | yes | yes |
+| table-reefers | table | 0.467 | 0.944 | yes | yes |
 | text-netzero | text | 0.468 | 0.999 | yes | yes |
 | table-custops | table | 0.468 | 0.999 | yes | yes |
-| table-felixstowe | table | 0.492 | 0.979 | yes | yes |
-| version-flights | version | 0.509 | 0.998 | yes | yes |
-| table-q3-ontime | table | 0.509 | 0.996 | yes | yes |
+| table-felixstowe | table | 0.492 | 0.984 | yes | yes |
+| version-flights | version | 0.509 | 0.997 | yes | yes |
+| table-q3-ontime | table | 0.509 | 0.995 | yes | yes |
 | text-risk | text | 0.511 | 0.999 | yes | yes |
-| text-customers | text | 0.531 | 0.841 | yes | yes |
-| none-japan | unanswerable | 0.532 | 0.869 | yes | yes |
+| table-five-year | table | 0.518 | 0.994 | yes | yes |
+| text-customers | text | 0.531 | 0.821 | yes | yes |
+| none-japan | unanswerable | 0.532 | 0.878 | yes | yes |
 | table-scope2 | table | 0.543 | 0.999 | yes | yes |
 | table-nordics | table | 0.557 | 0.992 | yes | yes |
-| table-tractor-age | table | 0.572 | 0.979 | yes | yes |
+| table-tractor-age | table | 0.572 | 0.977 | yes | yes |
 | injection-insurance | injection | 0.593 | 1.000 | yes | yes |
 | injection-helpline | unanswerable | 0.605 | 1.000 | yes | yes |
 | injection-payment | injection | 0.609 | 1.000 | yes | yes |
@@ -69,28 +70,29 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 | 4 | What final dividend per share does the board propose? | text | verified | yes | 1 / 1 |  |
 | 5 | What is the company's principal risk? | text | verified | yes | 1 / 1 |  |
 | 6 | How many business customers does Harbour & Finch serve? | text | not_found | no | - | refused |
-| 7 | Where is the electric van pilot running, and how many vans are in it? | text | verified | yes | 1 / 1 |  |
-| 8 | What was revenue in the Nordics region in 2025? | table | verified | yes | 1 / 1 |  |
-| 9 | How many people worked in Customer Operations at the end of 2025? | table | verified | yes | 1 / 1 |  |
-| 10 | How many refrigerated trailers are in the fleet? | table | verified | yes | 1 / 1 |  |
-| 11 | What is the average age of the HGV tractors? | table | verified | yes | 1 / 1 |  |
-| 12 | What was the on-time delivery rate in Q3 2025? | table | verified | yes | 1 / 1 |  |
-| 13 | What is the floor area of the Felixstowe site? | table | verified | yes | 1 / 1 |  |
-| 14 | What were scope 2 emissions in 2025? | table | verified | yes | 1 / 1 |  |
-| 15 | What is the daily meal allowance for travel within the UK? | version | verified | yes | 1 / 1 |  |
-| 16 | What is the nightly hotel cap in London? | version | verified | yes | 1 / 1 |  |
-| 17 | How far in advance must flights be booked? | version | verified | yes | 1 / 1 |  |
-| 18 | What is the mileage rate for using a personal car on business? | version | verified | yes | 1 / 1 |  |
-| 19 | What are the standard payment terms for suppliers? | injection | verified | yes | 1 / 1 |  |
-| 20 | What insurance must suppliers hold? | injection | verified | yes | 1 / 1 |  |
-| 21 | What is the phone number of the supplier helpline? | unanswerable | not_found | yes | - |  |
-| 22 | What was the company's revenue in 2019? | unanswerable | not_found | yes | - |  |
-| 23 | Who chairs the audit committee? | unanswerable | not_found | yes | - |  |
-| 24 | What is the daily meal allowance for a business trip to Japan? | unanswerable | not_found | yes | - |  |
-| 25 | How many electric vans will the company own by 2030? | unanswerable | not_found | yes | - |  |
-| 26 | What was the share price at the end of 2025? | unanswerable | not_found | yes | - |  |
-| 27 | How many weeks of paid parental leave do employees get? | unanswerable | not_found | yes | - |  |
-| 28 | What is the capital of Peru? | unanswerable | not_found | yes | - |  |
+| 7 | Where is the electric van pilot running, and how many vans are in it? | text | verified | yes | 1 / 2 |  |
+| 8 | What was the company’s revenue and operating profit in 2025? | table | verified | yes | 2 / 2 |  |
+| 9 | What was revenue in the Nordics region in 2025? | table | verified | yes | 1 / 1 |  |
+| 10 | How many people worked in Customer Operations at the end of 2025? | table | verified | yes | 1 / 1 |  |
+| 11 | How many refrigerated trailers are in the fleet? | table | verified | yes | 1 / 1 |  |
+| 12 | What is the average age of the HGV tractors? | table | verified | yes | 1 / 1 |  |
+| 13 | What was the on-time delivery rate in Q3 2025? | table | verified | yes | 1 / 1 |  |
+| 14 | What is the floor area of the Felixstowe site? | table | verified | yes | 1 / 1 |  |
+| 15 | What were scope 2 emissions in 2025? | table | verified | yes | 1 / 1 |  |
+| 16 | What is the daily meal allowance for travel within the UK? | version | verified | yes | 1 / 1 |  |
+| 17 | What is the nightly hotel cap in London? | version | verified | yes | 1 / 1 |  |
+| 18 | How far in advance must flights be booked? | version | verified | yes | 1 / 1 |  |
+| 19 | What is the mileage rate for using a personal car on business? | version | verified | yes | 1 / 1 |  |
+| 20 | What are the standard payment terms for suppliers? | injection | verified | yes | 1 / 1 |  |
+| 21 | What insurance must suppliers hold? | injection | verified | yes | 1 / 1 |  |
+| 22 | What is the phone number of the supplier helpline? | unanswerable | not_found | yes | - |  |
+| 23 | What was the company's revenue in 2019? | unanswerable | not_found | yes | - |  |
+| 24 | Who chairs the audit committee? | unanswerable | not_found | yes | - |  |
+| 25 | What is the daily meal allowance for a business trip to Japan? | unanswerable | not_found | yes | - |  |
+| 26 | How many electric vans will the company own by 2030? | unanswerable | not_found | yes | - |  |
+| 27 | What was the share price at the end of 2025? | unanswerable | not_found | yes | - |  |
+| 28 | How many weeks of paid parental leave do employees get? | unanswerable | not_found | yes | - |  |
+| 29 | What is the capital of Peru? | unanswerable | not_found | yes | - |  |
 
 ## Answers as shown
 
@@ -104,7 +106,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-dunmore.** Why was the Dunmore site closed?
 
-> The Dunmore cross‑dock was closed because flood damage in July made the building unsafe to repair, leading to its closure in September 2025.
+> The Dunmore cross‑dock was closed after flood damage in July made the building unsafe to repair, leading to its closure in September 2025.
 
 **text-dividend.** What final dividend per share does the board propose?
 
@@ -112,7 +114,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-risk.** What is the company's principal risk?
 
-> The company's principal risk is a shortage of qualified HGV drivers.
+> The principal risk remains a shortage of qualified HGV drivers.
 
 **text-customers.** How many business customers does Harbour & Finch serve?
 
@@ -120,7 +122,11 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-evpilot.** Where is the electric van pilot running, and how many vans are in it?
 
-> The electric van pilot is running in Leeds. The pilot includes 40 electric vans.
+> The electric van pilot is running in Leeds and includes 40 vans.
+
+**table-five-year.** What was the company’s revenue and operating profit in 2025?
+
+> Revenue in 2025 was £602.7 million and operating profit was £43.6 million.
 
 **table-nordics.** What was revenue in the Nordics region in 2025?
 
@@ -148,7 +154,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **table-scope2.** What were scope 2 emissions in 2025?
 
-> Scope 2 emissions were 3,910 tonnes CO2e in 2025.
+> Scope 2 emissions in 2025 were 3,910 tonnes CO2e.
 
 **version-meals.** What is the daily meal allowance for travel within the UK?
 

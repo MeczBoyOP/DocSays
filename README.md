@@ -194,7 +194,7 @@ PostgreSQL; the eval column is from `pnpm run eval`.
 
 `pnpm run eval` measures the real pipeline (same parser, chunker, local models, API
 routes and free Groq models) on documents you can open in
-[`eval/fixtures`](eval/fixtures), with the 28 questions in
+[`eval/fixtures`](eval/fixtures), with the 29 questions in
 [`eval/questions.json`](eval/questions.json). It runs on a database of its own and writes
 [`eval/results/latest.md`](eval/results/latest.md), every answer included.
 
@@ -202,15 +202,17 @@ The fixtures are an 11-page annual report PDF with seven tables, a travel policy
 versions with four changed figures, and supplier rules with three planted instructions to
 the model.
 
-Run on 2026-12-11 with `openai/gpt-oss-120b`:
+Run on 2026-12-11 (18:53 UTC, after the per-chat and suggested-question changes) with
+`openai/gpt-oss-120b`:
 
 | Measure | Result |
 | --- | --- |
-| Answer correctness (answerable questions) | **19 / 20** |
-| by type: text / table only / version-sensitive / injection | 6/7 · 7/7 · 4/4 · 2/2 |
+| Answer correctness (answerable questions) | **20 / 21** |
+| by type: text / table only / version-sensitive / injection | 6/7 · 8/8 · 4/4 · 2/2 |
 | Correct refusals (unanswerable questions) | **8 / 8** (1 at Gate 1, 7 by the model) |
-| Citation accuracy (right document and version, quote holds the evidence) | **19 / 20** |
-| A passage with the evidence among those the model reads | 19 / 20 |
+| Citation accuracy (right document and version, quote holds the evidence) | **21 / 23** |
+| Answerable questions with at least one accurate citation | 20 / 21 |
+| A passage with the evidence among those the model reads | 20 / 21 |
 
 How to read these numbers honestly:
 
@@ -221,9 +223,14 @@ How to read these numbers honestly:
 - **The miss is retrieval.** "How many business customers?" ranks the right passage 11th
   of 20 with both small free models, so it never reaches the answering model, and the
   reply is an honest "not found", not a wrong answer.
-- **The one inaccurate citation** is a real table row that supports the answer's date but
-  not the cause the grader looks for. The grader was not loosened after seeing it.
-- **28 questions on 3 documents we wrote is a small set.** It shows the mechanisms work.
+- **The two inaccurate citations** are each a second citation on an answer whose first
+  citation is accurate (Dunmore closure, EV pilot). Each quotes real text from the right
+  document, but not the words the grader looks for. The grader was not loosened after
+  seeing them.
+- **`table-five-year` was added after a live failure:** a correct revenue answer was
+  removed because the sentence said "in 2025" and the quote did not (AI_LOG 25). It
+  passes now.
+- **29 questions on 3 documents we wrote is a small set.** It shows the mechanisms work.
   It does not measure accuracy on documents nobody has seen. The model is run at
   temperature 0 but is not fully deterministic, so a rerun can differ by a question.
 - **Gate 1 calibration:** each floor admits every answerable question on its own, less a
@@ -295,7 +302,7 @@ The main ones. Each is argued, with what it costs, in [DECISIONS.md](DECISIONS.m
    source delimiters, and a narrow pattern check on quoted lines. A cleverly worded
    instruction can still steer the model. What it can then show is limited to sentences
    quoting real text from that document, but that text may itself be false.
-4. **The refusal threshold on unseen documents.** Gate 1 was calibrated on 28 questions
+4. **The refusal threshold on unseen documents.** Gate 1 was calibrated on 29 questions
    over 3 documents. On other documents it may be too strict (more "not found") or too
    loose (more model calls; Gate 2 still applies). The eval shows a retrieval miss
    already: the right passage ranked 11th of 20.
