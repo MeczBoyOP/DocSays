@@ -7,18 +7,18 @@ import type { ChatView } from "@docsays/shared";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { ChatsProvider, useChats } from "./chat/ChatsContext";
+import { AccountDialog } from "./AccountDialog";
 import { Dialog } from "./Dialog";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, FullPageStatus, Notice, Spinner } from "./ui";
 import { Wordmark } from "./Wordmark";
 
-type Section = "chat" | "documents" | "settings";
+type Section = "chat" | "documents";
 
 const SIDEBAR_KEY = "docsays-sidebar";
 
 function sectionOf(pathname: string): Section {
   if (pathname.startsWith("/documents")) return "documents";
-  if (pathname.startsWith("/settings")) return "settings";
   return "chat";
 }
 
@@ -56,13 +56,6 @@ const DocumentsIcon = ({ className }: { className?: string }) => (
   <Icon className={className}>
     <path d="M7 3.5h7l4 4V18a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 5 18V6a2.5 2.5 0 0 1 2-2.5Z" />
     <path d="M13.5 3.5V8h4.5M8.5 12h7M8.5 15.5h5" />
-  </Icon>
-);
-const SettingsIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}>
-    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-    <circle cx="15" cy="7" r="2" />
-    <circle cx="9" cy="17" r="2" />
   </Icon>
 );
 const LogoutIcon = () => (
@@ -122,7 +115,6 @@ const ActiveBar = () => (
 const NAV: { section: Section; href: string; label: string; icon: (props: { className?: string }) => ReactNode }[] = [
   { section: "chat", href: "/ask", label: "Ask", icon: AskIcon },
   { section: "documents", href: "/documents", label: "Documents", icon: DocumentsIcon },
-  { section: "settings", href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
 function Avatar({ email, className = "size-9 text-sm" }: { email: string; className?: string }) {
@@ -198,6 +190,7 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ChatView | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
   // A new page starts at its top: the frame (and its scroll position) outlives pages.
@@ -259,11 +252,7 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
   }
 
   const title =
-    active === "documents"
-      ? "Documents"
-      : active === "settings"
-        ? "Settings"
-        : (chats?.find((chat) => chat.id === activeId)?.title ?? "New chat");
+    active === "documents" ? "Documents" : (chats?.find((chat) => chat.id === activeId)?.title ?? "New chat");
 
   const sidebar = (inDrawer: boolean) => (
     <Sidebar
@@ -282,6 +271,10 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
       onNavigate={() => setDrawerOpen(false)}
       onLogout={() => void onLogout()}
       loggingOut={loggingOut}
+      onAccount={() => {
+        setDrawerOpen(false);
+        setAccountOpen(true);
+      }}
     />
   );
 
@@ -316,14 +309,15 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
               </button>
             ) : null}
             <ThemeToggle />
-            <Link
-              href="/settings"
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
               title={email}
-              aria-label="Account settings"
+              aria-label="Your account"
               className="inline-flex size-11 items-center justify-center rounded-pill max-md:hidden"
             >
               <Avatar email={email} />
-            </Link>
+            </button>
           </div>
         </header>
 
@@ -346,7 +340,7 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
 
         {/* Phone tab bar: the last row of the screen, clear of the home indicator. */}
         <nav aria-label="Sections" className="shrink-0 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
-          <ul className="mx-auto grid max-w-md grid-cols-3">
+          <ul className="mx-auto grid max-w-md grid-cols-2">
             {NAV.map((item) => {
               const current = item.section === active;
               const ItemIcon = item.icon;
@@ -374,6 +368,8 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
           </ul>
         </nav>
       </div>
+
+      <AccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} email={email} />
 
       <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         {sidebar(true)}
@@ -423,6 +419,7 @@ function Sidebar({
   onNavigate,
   onLogout,
   loggingOut,
+  onAccount,
 }: {
   collapsed: boolean;
   inDrawer: boolean;
@@ -439,6 +436,7 @@ function Sidebar({
   onNavigate: () => void;
   onLogout: () => void;
   loggingOut: boolean;
+  onAccount: () => void;
 }) {
   // The drawer and the desktop sidebar can both be in the page, so their ids differ.
   const idPrefix = inDrawer ? "drawer" : "sidebar";
@@ -570,14 +568,18 @@ function Sidebar({
       {!collapsed && !open.recent ? <div className="flex-1" /> : null}
 
       <div className={`mt-2 flex items-center gap-2 border-t border-(--side-rule) pt-3 ${collapsed ? "flex-col" : ""}`}>
-        {collapsed ? null : (
-          <>
-            <Avatar email={email} />
-            <p className="min-w-0 flex-1 truncate text-sm text-muted" title={email}>
-              {email}
-            </p>
-          </>
-        )}
+        <button
+          type="button"
+          onClick={onAccount}
+          title={email}
+          aria-label={collapsed ? "Your account" : undefined}
+          className={`flex min-h-11 min-w-0 items-center gap-2.5 rounded-input text-left transition-colors hover:bg-ink/6 ${
+            collapsed ? "justify-center" : "flex-1 pr-2 pl-1"
+          }`}
+        >
+          <Avatar email={email} />
+          {collapsed ? null : <span className="min-w-0 flex-1 truncate text-sm text-muted">{email}</span>}
+        </button>
         <button
           type="button"
           onClick={onLogout}

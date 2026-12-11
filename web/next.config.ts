@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // There is no settings page any more: the account opens as a panel from the avatar.
+  async redirects() {
+    return [{ source: "/settings", destination: "/ask", permanent: false }];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
   },

@@ -447,5 +447,13 @@ own panes, and the chat must jump to each new answer; smoothing there would lag 
 Cost: one client dependency (about 5 KB) on the landing page, and wheel scrolling there runs
 on the main thread instead of the browser's compositor.
 
+**D51. No settings page; the account is a panel.** The owner found a whole page for three
+controls unnecessary. Log out was already in the sidebar and the theme in the top bar, so
+the page is gone (old links redirect to /ask) and the tab bar is Ask and Documents.
+Deleting the account must stay one step away, because deletion being real is part of the
+brief, so the avatar in the top bar and the email at the foot of the sidebar (the phone
+drawer included) open an account panel: who is signed in, light/dark/match system, log
+out, and delete account behind a password. This replaces the Settings tab of D43.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

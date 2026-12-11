@@ -355,7 +355,7 @@ api/              Express API, ingest worker, migrations, eval scripts, tests
   src/chats       chats, messages and citations
   migrations/     forward-only SQL, checksummed
   test/           213 tests against real PostgreSQL
-web/              Next.js app: landing page, sign-in, Ask, Documents, Settings
+web/              Next.js app: landing page, sign-in, Ask, Documents, account panel
 packages/shared/  Zod schemas and types used by both
 eval/             fixtures, questions and the latest results
 scripts/          dev database (Windows) and the database check
