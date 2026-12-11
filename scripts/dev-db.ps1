@@ -83,7 +83,9 @@ function Get-DataDir {
 }
 
 function Test-Running {
-  & (Join-Path $pgBin 'pg_ctl.exe') -D $script:dataDir status *> $null
+  if (-not (Test-Path -LiteralPath (Join-Path $script:dataDir 'PG_VERSION'))) { return $false }
+  # Under 'Stop', Windows PowerShell turns a native program's stderr into an exception.
+  try { & (Join-Path $pgBin 'pg_ctl.exe') -D $script:dataDir status *> $null } catch { return $false }
   return ($LASTEXITCODE -eq 0)
 }
 

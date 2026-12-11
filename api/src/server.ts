@@ -25,7 +25,12 @@ async function main(): Promise<void> {
   await assertSafeDbRole();
 
   const app = createApp({ config, logger });
-  const server = app.listen(config.port, () => {
+  // Express 5 calls this callback with the error when binding fails (e.g. port in use).
+  const server = app.listen(config.port, (err?: Error) => {
+    if (err) {
+      logger.fatal({ port: config.port, err: err.message }, 'could not listen');
+      process.exit(1);
+    }
     logger.info({ port: config.port, env: config.nodeEnv }, 'api listening');
   });
 

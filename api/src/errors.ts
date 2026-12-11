@@ -68,6 +68,18 @@ function fromBodyParser(err: unknown): AppError | null {
   }
 }
 
+/**
+ * Errors that request-reading code marks as the client's fault (for example a body that
+ * says gzip but is not) carry a 4xx `status` but no known `type`. They are bad requests,
+ * not server failures.
+ */
+function fromClientStatus(err: unknown): AppError | null {
+  const status = (err as { status?: unknown; statusCode?: unknown } | null)?.status ?? (err as { statusCode?: unknown } | null)?.statusCode;
+  if (typeof status !== 'number' || status < 400 || status > 499) return null;
+  if (status === 413) return new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large.');
+  return new AppError(400, 'VALIDATION_ERROR', 'The request could not be read.');
+}
+
 export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(errors.notFound());
 };
@@ -89,7 +101,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     } else if (err instanceof z.ZodError) {
       appError = errors.validation(zodIssues(err));
     } else {
-      appError = fromBodyParser(err) ?? new AppError(500, 'INTERNAL', 'Something went wrong on our side.');
+      appError = fromBodyParser(err) ?? fromClientStatus(err) ?? new AppError(500, 'INTERNAL', 'Something went wrong on our side.');
     }
 
     if (appError.status >= 500) {

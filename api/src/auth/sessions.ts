@@ -52,12 +52,16 @@ export function readSessionToken(req: Request, config: Pick<Config, 'cookieSecur
   const header = req.headers.cookie;
   if (!header) return null;
   const wanted = sessionCookieName(config);
+  // Only SP and HTAB are cookie whitespace (RFC 6265). String.trim() would also strip
+  // characters such as U+00A0 and accept a cookie whose name is not exactly ours.
+  const strip = (s: string): string => s.replace(/^[ \t]+|[ \t]+$/g, '');
   for (const part of header.split(';')) {
     const separator = part.indexOf('=');
     if (separator === -1) continue;
-    if (part.slice(0, separator).trim() !== wanted) continue;
-    const value = part.slice(separator + 1).trim();
-    return TOKEN_PATTERN.test(value) ? value : null;
+    if (strip(part.slice(0, separator)) !== wanted) continue;
+    const value = strip(part.slice(separator + 1));
+    // Keep looking: a malformed cookie with our name must not hide a valid one.
+    if (TOKEN_PATTERN.test(value)) return value;
   }
   return null;
 }

@@ -1,3 +1,4 @@
+import { emailSchema } from '@docsays/shared';
 import type { Request, RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import type { RateLimitConfig } from '../config.js';
@@ -26,11 +27,13 @@ export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
   });
 }
 
-/** Key by the email being tried; fall back to the client address if none was sent. */
+/**
+ * Key by the email being tried, normalised by the same schema the login route uses, so
+ * any spelling that logs in as an account counts against that account. Anything the
+ * schema rejects cannot log in, and falls back to the client address.
+ */
 export function emailKey(req: Request): string {
-  const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
-  if (typeof email === 'string' && email.length > 0 && email.length <= 254) {
-    return `email:${email.trim().toLowerCase()}`;
-  }
+  const parsed = emailSchema.safeParse((req.body as { email?: unknown } | undefined)?.email);
+  if (parsed.success) return `email:${parsed.data}`;
   return `ip:${ipKeyGenerator(req.ip ?? 'unknown')}`;
 }

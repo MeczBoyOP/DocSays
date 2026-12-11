@@ -73,5 +73,11 @@ install` uses micromamba (checksum-checked) to put a matched PostgreSQL 16 and p
 user folder with no admin and no compiler. Cost: the dev database is 16, not 18. Nothing in
 the schema needs 17+, and Docker or hosted setups can run any version that has pgvector.
 
+**D15. Per-address rate limits only count behind a proxy that sets the address.** The
+Next.js proxy forwards `X-Forwarded-For` as the browser sent it, so locally `TRUST_PROXY=0`
+and every browser shares one per-address counter (all traffic arrives from Next.js). The
+per-email login limit still applies to each account. In a deployment behind a load
+balancer that sets the header, `TRUST_PROXY=1` gives real per-client limits.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

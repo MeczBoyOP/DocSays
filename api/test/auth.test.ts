@@ -280,6 +280,28 @@ describe('rate limits', () => {
     }
   });
 
+  it('counts an email padded with whitespace against the same account', async () => {
+    // The login schema trims before it checks the length, so the limiter must too:
+    // otherwise padding past 254 characters would dodge the per-email count.
+    const { email } = await signUp(new TestClient(app.baseUrl));
+    const limited = await startApp({ authRateLimit: { max: 3, windowSeconds: 60 }, trustProxy: 1 });
+    try {
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const padded = `${' '.repeat(300 + attempt)}${email}\t`;
+        const response = await new TestClient(limited.baseUrl).post(
+          '/api/auth/login',
+          { email: padded, password: 'definitely-not-it' },
+          { 'x-forwarded-for': `10.0.2.${attempt + 1}` },
+        );
+        statuses.push(response.status);
+      }
+      expect(statuses).toEqual([401, 401, 401, 429, 429]);
+    } finally {
+      await limited.close();
+    }
+  });
+
   it('does not count successful logins against the email', async () => {
     const { email, password } = await signUp(new TestClient(app.baseUrl));
     const limited = await startApp({ authRateLimit: { max: 3, windowSeconds: 60 }, trustProxy: 1 });
@@ -363,6 +385,28 @@ describe('request hardening', () => {
     });
     expect(huge.status).toBe(413);
     expectErrorShape(huge.body, 'PAYLOAD_TOO_LARGE');
+  });
+
+  it('answers an unreadable compressed body with 400, not 500', async () => {
+    const response = await new TestClient(app.baseUrl).request('POST', '/api/auth/login', {
+      raw: 'this is not gzip',
+      headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+    });
+    expect(response.status).toBe(400);
+    expectErrorShape(response.body, 'VALIDATION_ERROR');
+  });
+
+  it('accepts the session cookie only under its exact name', async () => {
+    const client = new TestClient(app.baseUrl);
+    await signUp(client);
+    const [name, token] = [...client.cookies][0]!;
+    const bare = new TestClient(app.baseUrl);
+    // U+00A0 is whitespace to String.trim() but not to the cookie grammar.
+    const lookalike = await bare.get('/api/auth/me', { cookie: ` ${name}=${token}` });
+    expect(lookalike.status).toBe(401);
+    // A malformed cookie with the right name must not hide the real one after it.
+    const shadowed = await bare.get('/api/auth/me', { cookie: `${name}=garbage; ${name}=${token}` });
+    expect(shadowed.status).toBe(200);
   });
 
   it('ignores a form-encoded body instead of parsing it', async () => {

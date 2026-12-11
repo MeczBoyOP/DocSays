@@ -6,7 +6,7 @@
  * transaction. Applied files are recorded with a checksum; editing an applied
  * migration is an error. An advisory lock makes concurrent starts safe.
  */
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,27 +48,83 @@ function appCredentials(appUrl: string): { user: string; password: string } {
   return { user, password };
 }
 
-async function ensureAppRole(client: pg.Client, password: string, log: (m: string) => void): Promise<void> {
-  const attributes = 'LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS';
-  const existing = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [APP_ROLE]);
+/**
+ * A SCRAM-SHA-256 verifier for `password` (RFC 5802/7677, the format pg_authid stores).
+ * Sending this instead of the password keeps the plain password out of statement text
+ * and therefore out of any server log.
+ */
+export function scramVerifier(password: string, iterations = 4096): string {
+  const salt = randomBytes(16);
+  const salted = pbkdf2Sync(password.normalize('NFKC'), salt, iterations, 32, 'sha256');
+  const clientKey = createHmac('sha256', salted).update('Client Key').digest();
+  const storedKey = createHash('sha256').update(clientKey).digest();
+  const serverKey = createHmac('sha256', salted).update('Server Key').digest();
+  return `SCRAM-SHA-256$${iterations}:${salt.toString('base64')}$${storedKey.toString('base64')}:${serverKey.toString('base64')}`;
+}
+
+async function runFormatted(client: pg.Client, template: string, args: string[]): Promise<void> {
   // Utility statements take no bind parameters, so the server builds the statement
-  // with format(%I, %L), which quotes the identifier and the literal safely.
-  const verb = existing.rowCount ? 'ALTER' : 'CREATE';
-  const built = await client.query<{ sql: string }>(
-    `SELECT format('${verb} ROLE %I WITH ${attributes} PASSWORD %L', $1::text, $2::text) AS sql`,
-    [APP_ROLE, password],
-  );
+  // with format(%I, %L), which quotes identifiers and literals safely.
+  const placeholders = args.map((_, i) => `$${i + 1}::text`).join(', ');
+  const built = await client.query<{ sql: string }>(`SELECT format('${template}', ${placeholders}) AS sql`, args);
   const statement = built.rows[0]?.sql;
-  if (!statement) throw new Error('Could not build the role statement');
+  if (!statement) throw new Error('Could not build a role statement');
   await client.query(statement);
-  if (!existing.rowCount) log(`created database role ${APP_ROLE}`);
+}
+
+async function ensureAppRole(client: pg.Client, password: string, log: (m: string) => void): Promise<void> {
+  const existing = await client.query<{
+    rolsuper: boolean;
+    rolbypassrls: boolean;
+    rolreplication: boolean;
+    rolcreaterole: boolean;
+    rolcreatedb: boolean;
+    rolinherit: boolean;
+    rolcanlogin: boolean;
+  }>(
+    `SELECT rolsuper, rolbypassrls, rolreplication, rolcreaterole, rolcreatedb, rolinherit, rolcanlogin
+       FROM pg_roles WHERE rolname = $1`,
+    [APP_ROLE],
+  );
+  const role = existing.rows[0];
+  if (!role) {
+    await runFormatted(
+      client,
+      'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L',
+      [APP_ROLE, scramVerifier(password)],
+    );
+    log(`created database role ${APP_ROLE}`);
+  } else {
+    // Naming SUPERUSER, BYPASSRLS or REPLICATION in ALTER ROLE needs those privileges
+    // even to switch them off, which a managed database's owner does not have. So an
+    // existing role is checked, not re-asserted, and only its password is updated.
+    const unsafe = (
+      [
+        ['SUPERUSER', role.rolsuper],
+        ['BYPASSRLS', role.rolbypassrls],
+        ['REPLICATION', role.rolreplication],
+        ['CREATEROLE', role.rolcreaterole],
+        ['CREATEDB', role.rolcreatedb],
+        ['INHERIT', role.rolinherit],
+      ] as const
+    )
+      .filter(([, on]) => on)
+      .map(([name]) => name);
+    if (unsafe.length > 0 || !role.rolcanlogin) {
+      throw new Error(
+        `Role ${APP_ROLE} exists but is unsafe (${[...unsafe, ...(role.rolcanlogin ? [] : ['NOLOGIN'])].join(', ')}). ` +
+          'Drop it or fix it as a superuser, then start again.',
+      );
+    }
+    await runFormatted(client, 'ALTER ROLE %I WITH PASSWORD %L', [APP_ROLE, scramVerifier(password)]);
+  }
 
   const db = await client.query<{ name: string }>('SELECT current_database() AS name');
-  const grant = await client.query<{ sql: string }>(
-    "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', $1::text, $2::text) AS sql",
-    [db.rows[0]?.name, APP_ROLE],
-  );
-  await client.query(grant.rows[0]!.sql);
+  const dbName = db.rows[0]!.name;
+  await runFormatted(client, 'GRANT CONNECT ON DATABASE %I TO %I', [dbName, APP_ROLE]);
+  // PUBLIC may create temporary tables by default; the app role would own those.
+  await runFormatted(client, 'REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', [dbName]);
+  await runFormatted(client, 'REVOKE TEMPORARY ON DATABASE %I FROM %I', [dbName, APP_ROLE]);
   await client.query(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`);
   // Since PostgreSQL 15 nobody but the owner may create objects in public; make that
   // explicit so the app role can never create tables (which it would then own).

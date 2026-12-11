@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertSafeDbRole, toUserId, withUser, type UserId } from '../src/db/index.js';
+import { assertSafeDbRole, toUserId, withUser, type UserDb, type UserId } from '../src/db/index.js';
 import { closeAppDb, openAppDb, ownerClient, rawAppClient } from './helpers.js';
 
 let owner: pg.Client;
@@ -89,6 +89,8 @@ describe('the API database role', () => {
       code: '42501',
     });
     await expect(app.query('DROP POLICY documents_owner ON documents')).rejects.toMatchObject({ code: '42501' });
+    // Temporary tables too: the role would own them.
+    await expect(app.query('CREATE TEMP TABLE sneaky_temp (id int)')).rejects.toMatchObject({ code: '42501' });
   });
 });
 
@@ -207,6 +209,28 @@ describe('withUser()', () => {
       }),
     ).rejects.toThrow('boom');
     const { rows } = await owner.query("SELECT 1 FROM documents WHERE name = 'half-done.txt'");
+    expect(rows).toEqual([]);
+  });
+
+  it('closes the query handle when the transaction ends', async () => {
+    let escaped: UserDb | undefined;
+    await withUser(alice, async (db) => {
+      escaped = db;
+    });
+    await expect(escaped!.query('SELECT id FROM documents')).rejects.toThrow('handle is closed');
+  });
+
+  it('fails instead of reporting success when the transaction was rolled back', async () => {
+    // A swallowed statement error aborts the transaction; PostgreSQL then answers
+    // COMMIT with ROLLBACK. That must not look like a successful save.
+    await expect(
+      withUser(alice, async (db) => {
+        await db.query("INSERT INTO documents (user_id, name) VALUES ($1, 'lost-write.txt')", [db.userId]);
+        await db.query('SELECT 1/0').catch(() => undefined);
+        return 'saved';
+      }),
+    ).rejects.toThrow('rolled back');
+    const { rows } = await owner.query("SELECT 1 FROM documents WHERE name = 'lost-write.txt'");
     expect(rows).toEqual([]);
   });
 

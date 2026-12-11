@@ -118,18 +118,37 @@ export interface UserDb {
 export async function withUser<T>(userId: UserId, fn: (db: UserDb) => Promise<T>): Promise<T> {
   const checked = toUserId(userId);
   const client = await getPool().connect();
+  // pg-pool removes its own listener from a checked-out client. Without one, a connection
+  // that dies mid-transaction emits an unhandled 'error' and takes the process down.
+  // The failing query rejects on its own, so the listener only has to exist.
   let connectionBroken = false;
+  const onError = (): void => {
+    connectionBroken = true;
+  };
+  client.on('error', onError);
+  // The handle stops working when the transaction ends, so it can never run on this
+  // connection after it has gone back to the pool and been given to another request.
+  let open = true;
   try {
     await client.query('BEGIN');
     await client.query("SELECT set_config('app.user_id', $1, true)", [checked]);
     const db: UserDb = {
       userId: checked,
-      query: (text, params) => client.query(text, params ? [...params] : undefined),
+      query: (text, params) => {
+        if (!open) return Promise.reject(new Error('This UserDb handle is closed: its withUser() transaction has ended'));
+        return client.query(text, params ? [...params] : undefined);
+      },
     };
     const result = await fn(db);
-    await client.query('COMMIT');
+    open = false;
+    // In an aborted transaction PostgreSQL answers COMMIT with ROLLBACK, not an error.
+    const committed = await client.query('COMMIT');
+    if (committed.command !== 'COMMIT') {
+      throw new Error('Transaction was rolled back: a statement inside withUser() failed');
+    }
     return result;
   } catch (err) {
+    open = false;
     try {
       await client.query('ROLLBACK');
     } catch {
@@ -137,6 +156,7 @@ export async function withUser<T>(userId: UserId, fn: (db: UserDb) => Promise<T>
     }
     throw err;
   } finally {
+    client.removeListener('error', onError);
     // A connection whose ROLLBACK failed is in an unknown state: destroy it.
     client.release(connectionBroken);
   }
