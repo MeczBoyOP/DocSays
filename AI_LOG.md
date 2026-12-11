@@ -146,3 +146,24 @@ at that moment.
 **Fix:** switching chats drops the reference to the running request before aborting it,
 and the abort handler only adds the stopped reply when its request is still the current
 one.
+
+## 15. Gate 1 refused real questions (after Phase 4)
+**Wrong:** I set Gate 1 on the cross-encoder's score alone, with a 0.2 threshold taken
+from a three-passage speed benchmark, never from a real document. On the assignment
+brief, "what is this document all about?" scored 0.028 and "What should the README
+contain?" 0.001, so the app said "I couldn't find this in your documents" to questions it
+could answer. The 0.02 floor on passages sent to the model would also have starved it.
+**Caught by:** the owner, asking about the brief in the running app (screenshot, "??").
+**Fix:** measured both signals on that PDF (DECISIONS D40). Gate 1 now passes on
+embedding similarity or reranker score, passages are picked by both, and whole-document
+questions read the opening passages. Tests cover a zero-scoring reranker, an overview
+question with a typo, and an overview question with no documents.
+
+## 16. The models could not load with downloads turned off (Phase 2, found now)
+**Wrong:** with `MODEL_DOWNLOAD=false` I set transformers.js to allow neither remote nor
+local files, expecting it to read its cache. It refuses to load at all in that state,
+before looking at the cache, so the documented offline setting broke every upload and
+question.
+**Caught by:** a diagnostic script for item 15 that loaded the models with downloads off.
+**Fix:** one helper for both models: with downloads off, local files are allowed and the
+local model path is the cache folder. Checked by loading both models with downloads off.

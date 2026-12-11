@@ -20,7 +20,15 @@ import * as chats from '../chats/repo.js';
 import { withUser, type UserId } from '../db/index.js';
 import type { Logger } from '../logger.js';
 import { buildAnswerMessages, buildRewriteMessages, parseDraft, parseRewrite } from './prompt.js';
-import { embedQuestion, rerank, searchPassages, type Candidate } from './retrieve.js';
+import {
+  embedQuestion,
+  fuseRanks,
+  isOverviewQuestion,
+  openingPassages,
+  rerank,
+  searchPassages,
+  type Candidate,
+} from './retrieve.js';
 import { verifyDraft, type Source, type VerifiedAnswer } from './verify.js';
 
 export interface AnswerModels {
@@ -34,7 +42,9 @@ export interface AnswerSettings {
   chatModels: string[];
   /** Used to rewrite follow-up questions. */
   fastModel: string;
+  minSimilarity: number;
   minRelevance: number;
+  contextMinSimilarity: number;
   contextMinRelevance: number;
   contextChunks: number;
 }
@@ -66,12 +76,34 @@ export const MESSAGES = {
 const ANSWER_MAX_TOKENS = 1200;
 const REWRITE_MAX_TOKENS = 200;
 
-/** Which passages the answering model reads: the best ones, never below the floor. */
-export function pickContext(candidates: Candidate[], settings: Pick<AnswerSettings, 'contextChunks' | 'contextMinRelevance'>): Source[] {
-  return candidates
-    .filter((c, i) => i === 0 || c.score >= settings.contextMinRelevance)
-    .slice(0, settings.contextChunks)
-    .map((c, i) => ({
+type ContextSettings = Pick<AnswerSettings, 'contextChunks' | 'contextMinRelevance' | 'contextMinSimilarity'>;
+
+/** Extra room for retrieved passages when a document's opening passages are also sent. */
+const OPENING_EXTRA = 2;
+const OPENING_PER_DOCUMENT = 2;
+const OPENING_DOCUMENTS = 2;
+
+/**
+ * Which passages the answering model reads. The reranker's order and the embedding
+ * similarity order are merged by rank: on long, dense passages the reranker's scores can
+ * all be near zero, and then similarity still tells the relevant ones apart. A passage
+ * below both floors is never sent. A document's opening passages, when given (questions
+ * about the whole document), come first.
+ */
+export function pickContext(candidates: Candidate[], settings: ContextSettings, opening: Omit<Candidate, 'score'>[] = []): Source[] {
+  const usable = candidates.filter(
+    (c) => c.score >= settings.contextMinRelevance || c.similarity >= settings.contextMinSimilarity,
+  );
+  const byRerank = [...usable].sort((a, b) => b.score - a.score).map((c) => c.chunkId);
+  const bySimilarity = [...usable].sort((a, b) => b.similarity - a.similarity).map((c) => c.chunkId);
+  const byId = new Map<string, Omit<Candidate, 'score'>>(usable.map((c) => [c.chunkId, c]));
+  const limit = settings.contextChunks + (opening.length > 0 ? OPENING_EXTRA : 0);
+  const picked: Omit<Candidate, 'score'>[] = [];
+  for (const row of [...opening, ...fuseRanks([byRerank, bySimilarity]).map((id) => byId.get(id)!)]) {
+    if (picked.length >= limit) break;
+    if (!picked.some((p) => p.chunkId === row.chunkId)) picked.push(row);
+  }
+  return picked.map((c, i) => ({
       id: i + 1,
       chunkId: c.chunkId,
       documentId: c.documentId,
@@ -161,11 +193,32 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
     const candidates = await rerank(models.reranker, standalone, rows);
     signal.throwIfAborted();
     const best = candidates[0]?.score ?? 0;
+    const bestSimilarity = Math.max(-1, ...candidates.map((c) => c.similarity));
     log.candidates = candidates.length;
     log.bestScore = Number(best.toFixed(4));
+    log.bestSimilarity = Number(bestSimilarity.toFixed(4));
+
+    // A question about a document as a whole is answered from its opening passages: no
+    // single passage "answers" it, so its search scores say little. Which documents: the
+    // ones chosen for the question, else those the search ranked closest.
+    let opening: Awaited<ReturnType<typeof openingPassages>> = [];
+    if (isOverviewQuestion(request.question) || isOverviewQuestion(standalone)) {
+      const documents =
+        request.documentIds.length > 0
+          ? request.documentIds.slice(0, OPENING_DOCUMENTS)
+          : [...new Set([...candidates].sort((a, b) => b.similarity - a.similarity).map((c) => c.documentId))].slice(
+              0,
+              OPENING_DOCUMENTS,
+            );
+      opening = await withUser(userId, (db) =>
+        openingPassages(db, { documentIds: documents, queryVector, perDocument: OPENING_PER_DOCUMENT }),
+      );
+      log.overview = true;
+    }
 
     // 3. Gate 1: nothing relevant enough means no answer, and no answering model.
-    if (best < settings.minRelevance) {
+    const relevant = opening.length > 0 || bestSimilarity >= settings.minSimilarity || best >= settings.minRelevance;
+    if (!relevant) {
       log.gate = 'relevance';
       emit({ type: 'done', message: await finish({ status: 'not_found', content: NOT_FOUND_ANSWER }) });
       return;
@@ -176,7 +229,7 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
     }
 
     // 4. Answer from numbered sources.
-    const sources = pickContext(candidates, settings);
+    const sources = pickContext(candidates, settings, opening);
     log.sources = sources.length;
     emit({ type: 'stage', stage: 'answering' });
     let reply: string;

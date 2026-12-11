@@ -10,6 +10,7 @@
  * score with a threshold calibrated on the eval set.
  */
 import { onCpu } from './cpu.js';
+import { configureModelEnv } from './embedder.js';
 
 export interface Reranker {
   readonly id: string;
@@ -38,9 +39,7 @@ export class LocalReranker implements Reranker {
   #load(): Promise<Loaded> {
     this.#loading ??= (async () => {
       const t = await import('@huggingface/transformers');
-      t.env.cacheDir = this.options.cacheDir;
-      t.env.allowRemoteModels = this.options.allowDownload;
-      t.env.allowLocalModels = false;
+      configureModelEnv(t, this.options);
       const tokenizer = await t.AutoTokenizer.from_pretrained(this.id);
       const model = await t.AutoModelForSequenceClassification.from_pretrained(this.id, { dtype: 'q8', device: 'cpu' });
       return { tokenizer, model };

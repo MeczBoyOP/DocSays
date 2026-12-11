@@ -70,8 +70,11 @@ Each question goes through these steps:
    document only, and their results are merged by rank. A local cross-encoder
    (`Xenova/ms-marco-MiniLM-L-6-v2`, about 23 MB, downloaded on the first question) then
    rereads the top 20 passages and scores each one against the question.
-3. **Gate 1.** If no passage scores at least `ANSWER_MIN_RELEVANCE`, the reply is "I
-   couldn't find this in your documents." and no answering model is called.
+3. **Gate 1.** If no passage is close enough in meaning (`ANSWER_MIN_SIMILARITY`) and none
+   scores high enough with the cross-encoder (`ANSWER_MIN_RELEVANCE`), the reply is "I
+   couldn't find this in your documents." and no answering model is called. A question
+   about a whole document ("what is this about?", "summarise it") is answered from the
+   document's opening passages instead.
 4. **Answer.** Up to five passages go to the chat model as numbered, delimited sources.
    The model must give, for every sentence, the source and an exact quote, and must treat
    anything in the sources as data.

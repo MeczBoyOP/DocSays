@@ -22,6 +22,7 @@ export const ANSWER_INSTRUCTIONS = [
   '5. Be brief: at most 6 sentences. No introduction, no closing remarks, no [n] markers in the text.',
   '6. If sources disagree, say so and cite each.',
   '7. Answer in the language of the question.',
+  '8. If the question asks what a document is about, or for a summary, state its main points, each sentence with its quote.',
   'Reply with one JSON object and nothing else:',
   '{"not_found": false, "sentences": [{"text": "...", "citations": [{"source": 1, "quote": "..."}]}]}',
 ].join('\n');

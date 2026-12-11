@@ -266,5 +266,32 @@ request; the server notices the closed connection, cancels the model call and sa
 question with "The answer was stopped before it finished", so the chat history stays
 whole.
 
+**D40. Gate 1 uses two signals, and overview questions read the document's opening.**
+Real questions about the brief (a 2-page PDF, 4 passages) were refused. Measured best
+scores per question:
+
+| Question | Best similarity | Best reranker |
+|---|---|---|
+| what is this document all about? | 0.378 | 0.028 |
+| what is this dicument is all about? | 0.272 | 0.000 |
+| Summarize this document | 0.343 | 0.000 |
+| What do I need to submit? | 0.423 | 0.355 |
+| What should the README contain? | 0.373 | 0.001 |
+| What happens when a document is deleted? | 0.434 | 0.030 |
+| capital of France (unrelated) | 0.090 | 0 |
+| refund policy (unrelated) | 0.197 | 0 |
+| 2022 world cup (unrelated) | 0.209 | 0 |
+
+The MS MARCO cross-encoder gives long, dense passages near-zero scores even when they
+hold the answer, so its score alone cannot be the gate. Gate 1 now passes when the best
+passage reaches either `ANSWER_MIN_SIMILARITY` (cosine, 0.25) or `ANSWER_MIN_RELEVANCE`
+(reranker, 0.2); unrelated questions stayed at or below 0.21 similarity. Passages sent to
+the model are picked by both rankings merged, with a floor on each (0.2 similarity, 0.02
+reranker). Questions about a document as a whole ("what is this about?", "summarise
+it") are answered from the opening passages of the chosen documents (or of the two
+closest), because no single passage "answers" them. Gate 2 is unchanged: every sentence
+still needs a checked quote, so the looser gate lets the model try but cannot let an
+unsupported sentence through. Both thresholds stay provisional until the Phase 5 eval.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

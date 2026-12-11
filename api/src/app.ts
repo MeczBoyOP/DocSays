@@ -54,7 +54,9 @@ export function createApp({ config, logger, models, onQueued, parser }: AppDepen
         settings: {
           chatModels: [config.ai.chatModel, ...config.ai.chatFallbackModels],
           fastModel: config.ai.fastModel,
+          minSimilarity: config.answer.minSimilarity,
           minRelevance: config.answer.minRelevance,
+          contextMinSimilarity: config.answer.contextMinSimilarity,
           contextMinRelevance: config.answer.contextMinRelevance,
           contextChunks: config.answer.contextChunks,
         },

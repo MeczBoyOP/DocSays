@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickContext } from '../src/answer/answer.js';
 import { buildAnswerMessages, neutraliseTags, parseDraft, parseRewrite } from '../src/answer/prompt.js';
-import { fuseRanks, type Candidate } from '../src/answer/retrieve.js';
+import { fuseRanks, isOverviewQuestion, type Candidate } from '../src/answer/retrieve.js';
 import {
   locateQuote,
   looksLikeInstruction,
@@ -265,26 +265,76 @@ describe('retrieval helpers', () => {
     expect(fuseRanks([['a', 'b', 'c'], ['b', 'd', 'a']])).toEqual(['b', 'a', 'd', 'c']);
   });
 
-  it('sends the best passages to the model, never ones below the floor', () => {
-    const c = (id: string, score: number): Candidate => ({
-      chunkId: id,
-      documentId: 'd',
-      documentName: 'D',
-      versionId: 'v',
-      versionNumber: 1,
-      section: null,
-      pageStart: null,
-      pageEnd: null,
-      kind: 'text',
-      content: id,
-      score,
-    });
-    const picked = pickContext([c('a', 0.9), c('b', 0.5), c('c', 0.01), c('d', 0.005)], { contextChunks: 5, contextMinRelevance: 0.02 });
+  const c = (id: string, score: number, similarity = 0, ordinal = 0): Candidate => ({
+    chunkId: id,
+    documentId: 'd',
+    documentName: 'D',
+    versionId: 'v',
+    versionNumber: 1,
+    ordinal,
+    section: null,
+    pageStart: null,
+    pageEnd: null,
+    kind: 'text',
+    content: id,
+    score,
+    similarity,
+  });
+  const floors = { contextChunks: 5, contextMinRelevance: 0.02, contextMinSimilarity: 0.2 };
+
+  it('sends the best passages to the model, never ones below both floors', () => {
+    const picked = pickContext([c('a', 0.9, 0.5), c('b', 0.5, 0.4), c('c', 0.01, 0.1), c('d', 0.005, 0.05)], floors);
     expect(picked.map((s) => [s.id, s.chunkId])).toEqual([
       [1, 'a'],
       [2, 'b'],
     ]);
-    const capped = pickContext([c('a', 0.9), c('b', 0.8), c('c', 0.7)], { contextChunks: 2, contextMinRelevance: 0.02 });
+    const capped = pickContext([c('a', 0.9, 0.5), c('b', 0.8, 0.4), c('c', 0.7, 0.3)], { ...floors, contextChunks: 2 });
     expect(capped.map((s) => s.chunkId)).toEqual(['a', 'b']);
+  });
+
+  it('keeps passages the reranker scores near zero when they are close in meaning', () => {
+    // Long, dense passages: the reranker gives every one almost nothing.
+    const picked = pickContext([c('a', 0.001, 0.25), c('b', 0.0, 0.42), c('c', 0.0, 0.1)], floors);
+    expect(picked.map((s) => s.chunkId).sort()).toEqual(['a', 'b']);
+  });
+
+  it('puts a document’s opening passages first, without repeats', () => {
+    const opening = [c('intro', 0, 0.1, 0), c('a', 0, 0.5, 1)];
+    const picked = pickContext([c('a', 0.9, 0.5, 1), c('b', 0.5, 0.4, 7)], floors, opening);
+    expect(picked.map((s) => [s.id, s.chunkId])).toEqual([
+      [1, 'intro'],
+      [2, 'a'],
+      [3, 'b'],
+    ]);
+  });
+});
+
+describe('overview questions', () => {
+  it.each([
+    'What is this document all about?',
+    'what is this dicument is all about ?',
+    'what is this document is all about ?',
+    'What are these files about',
+    'Summarize this document',
+    'Can you give me a summary?',
+    'Give me an overview',
+    'tl;dr',
+    'What are the main points?',
+    'what is the pdf about',
+    'What is it about?',
+  ])('recognises %j', (question) => {
+    expect(isOverviewQuestion(question)).toBe(true);
+  });
+
+  it.each([
+    'What is the refund policy?',
+    'What do I need to submit?',
+    'What is the deadline?',
+    'How should citations work?',
+    'What is the capital of France?',
+    'What about 2023?',
+    'What does the report say about revenue?',
+  ])('leaves %j to normal search', (question) => {
+    expect(isOverviewQuestion(question)).toBe(false);
   });
 });

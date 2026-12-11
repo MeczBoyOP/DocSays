@@ -153,6 +153,48 @@ describe('Gate 1: nothing relevant', () => {
     expect(answer?.status).toBe('not_found');
     expect(models.llm.calls).toHaveLength(0);
   });
+
+  it('answers when the passage is close in meaning even if the reranker scores it near zero', async () => {
+    // Long, dense passages can get near-zero cross-encoder scores for real questions.
+    const realScore = models.reranker.score.bind(models.reranker);
+    models.reranker.score = async (_question, passages) => passages.map(() => 0);
+    try {
+      const alice = await newUser();
+      await addDocument(alice, 'handbook.md', HOLIDAY);
+      const chatId = await newChat(alice);
+      modelAnswers([{ text: 'Employees get 25 days of paid holiday a year.', needle: 'paid holiday', quote: 'receives 25 days of paid holiday per year' }]);
+      const { answer } = await ask(alice, chatId, 'How many days of paid holiday does every employee receive per year?');
+      expect(answeringCalls()).toHaveLength(1);
+      expect(answer?.status).toBe('verified');
+    } finally {
+      models.reranker.score = realScore;
+    }
+  });
+
+  it('answers "what is this document about?" from its opening passages, still checking every quote', async () => {
+    const alice = await newUser();
+    const { documentId } = await addDocument(alice, 'handbook.md', HOLIDAY);
+    const chatId = await newChat(alice);
+    modelAnswers([
+      { text: 'The handbook sets out paid holiday: 25 days a year.', needle: 'paid holiday', quote: 'receives 25 days of paid holiday per year' },
+      { text: 'It also covers parental leave.', needle: 'paid holiday', quote: 'parental leave is 20 weeks' },
+    ]);
+
+    // A typo, as a real user typed it. Nothing in the question matches the text.
+    const { answer } = await ask(alice, chatId, 'what is this dicument is all about ?', [documentId]);
+    expect(answeringCalls()).toHaveLength(1);
+    expect([...sourcesOf(answeringCalls()[0]!).values()].join('\n')).toContain('25 days of paid holiday');
+    expect(answer?.status).toBe('partly_verified');
+    expect(answer?.sentences).toEqual([{ text: 'The handbook sets out paid holiday: 25 days a year.', citations: [1] }]);
+  });
+
+  it('still says "not found" to an overview question when there are no documents', async () => {
+    const bob = await newUser();
+    const chatId = await newChat(bob);
+    const { answer } = await ask(bob, chatId, 'What is this document about?');
+    expect(answer?.status).toBe('not_found');
+    expect(models.llm.calls).toHaveLength(0);
+  });
 });
 
 describe('answering', () => {

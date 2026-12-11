@@ -52,7 +52,9 @@ const envSchema = z.object({
   GROQ_VISION_MODEL: z.string().min(1).default('qwen/qwen3.8-27b'),
   GROQ_CHAT_FALLBACK_MODELS: z.string().default('qwen/qwen3.8-27b,openai/gpt-oss-20b'),
   RERANKER_MODEL: z.string().min(1).default('Xenova/ms-marco-MiniLM-L-6-v2'),
+  ANSWER_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(0.25),
   ANSWER_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.2),
+  ANSWER_CONTEXT_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(0.2),
   ANSWER_CONTEXT_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.02),
   ANSWER_CONTEXT_CHUNKS: z.coerce.number().int().min(1).max(12).default(5),
   VISION_ENABLED: flag.default(true),
@@ -110,12 +112,15 @@ export interface Config {
   answer: {
     rerankerModel: string;
     /**
-     * Gate 1 (CLAUDE.md invariant 3): if no passage scores at least this, the reply is
-     * "I couldn't find this in your documents" and no answering model is called.
-     * Calibrated by `pnpm run eval`; the default is provisional until then.
+     * Gate 1 (CLAUDE.md invariant 3): unless some passage reaches minSimilarity (embedding
+     * cosine) or minRelevance (reranker), the reply is "I couldn't find this in your
+     * documents" and no answering model is called. Questions about a document as a whole
+     * pass when it has passages. Calibrated by `pnpm run eval`; provisional until then.
      */
+    minSimilarity: number;
     minRelevance: number;
-    /** Passages below this are never shown to the answering model. */
+    /** Passages below both of these are never shown to the answering model. */
+    contextMinSimilarity: number;
     contextMinRelevance: number;
     /** At most this many passages go to the answering model. */
     contextChunks: number;
@@ -199,7 +204,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     answer: {
       rerankerModel: e.RERANKER_MODEL,
+      minSimilarity: e.ANSWER_MIN_SIMILARITY,
       minRelevance: e.ANSWER_MIN_RELEVANCE,
+      contextMinSimilarity: e.ANSWER_CONTEXT_MIN_SIMILARITY,
       contextMinRelevance: e.ANSWER_CONTEXT_MIN_RELEVANCE,
       contextChunks: e.ANSWER_CONTEXT_CHUNKS,
     },

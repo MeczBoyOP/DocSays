@@ -28,6 +28,19 @@ export function defaultModelCacheDir(): string {
 }
 
 type Transformers = typeof import('@huggingface/transformers');
+
+/**
+ * Points transformers.js at our model cache. With downloads off, the library still has to
+ * be allowed to read local files (it refuses to load anything when both local and remote
+ * loading are off, even from its cache), so the local model path is the cache itself.
+ */
+export function configureModelEnv(t: Transformers, options: { cacheDir: string; allowDownload: boolean }): void {
+  t.env.cacheDir = options.cacheDir;
+  t.env.allowRemoteModels = options.allowDownload;
+  t.env.allowLocalModels = !options.allowDownload;
+  t.env.localModelPath = options.cacheDir;
+}
+
 type Loaded = {
   tokenizer: Awaited<ReturnType<Transformers['AutoTokenizer']['from_pretrained']>>;
   model: Awaited<ReturnType<Transformers['AutoModel']['from_pretrained']>>;
@@ -49,9 +62,7 @@ export class LocalEmbedder implements Embedder {
   #load(): Promise<Loaded> {
     this.#loading ??= (async () => {
       const t = await import('@huggingface/transformers');
-      t.env.cacheDir = this.options.cacheDir;
-      t.env.allowRemoteModels = this.options.allowDownload;
-      t.env.allowLocalModels = false;
+      configureModelEnv(t, this.options);
       const tokenizer = await t.AutoTokenizer.from_pretrained(MODEL_ID);
       const model = await t.AutoModel.from_pretrained(MODEL_ID, { dtype: 'fp32', device: 'cpu' });
       return { tokenizer, model };
