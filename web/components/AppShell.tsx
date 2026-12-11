@@ -10,7 +10,7 @@ import { Wordmark } from "./Wordmark";
 export type Section = "chat" | "documents" | "settings";
 
 const NAV: { section: Section; href: string; label: string }[] = [
-  { section: "chat", href: "/", label: "Ask" },
+  { section: "chat", href: "/ask", label: "Ask" },
   { section: "documents", href: "/documents", label: "Documents" },
   { section: "settings", href: "/settings", label: "Settings" },
 ];
@@ -78,7 +78,7 @@ export function AppShell({
           }`}
         >
           <div className="flex items-center gap-6">
-            <Wordmark />
+            <Wordmark href="/ask" />
             <nav aria-label="Main">
               <ul className="flex items-center gap-1">
                 {NAV.map((item) => (

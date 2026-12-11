@@ -70,7 +70,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   // Someone already signed in has no business on this page.
   useEffect(() => {
-    if (session.status === "signedIn") router.replace("/");
+    if (session.status === "signedIn") router.replace("/ask");
   }, [session.status, router]);
 
   // After a submit that found field errors, move focus to the first invalid input once the
@@ -108,7 +108,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     try {
       const { user } = await api<AuthResponse>(copy.endpoint, { method: "POST", json: parsed.data });
       setUser(user);
-      router.replace("/");
+      router.replace("/ask");
     } catch (error) {
       if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
         const mapped = fieldErrorsFrom(error.details);
@@ -152,7 +152,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
       <section className="order-1 flex flex-col justify-center lg:order-2">
         <div className="mx-auto flex w-full max-w-sm flex-col gap-8 py-6">
-          <Wordmark href={mode === "login" ? "/login" : "/signup"} />
+          <Wordmark href="/" />
           <div className="flex flex-col gap-2">
             <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">{copy.title}</h1>
             <p className="text-muted">{copy.lead}</p>

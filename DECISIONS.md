@@ -242,7 +242,7 @@ question is searched.
 ## Phase 4: interface
 
 **D36. The open chat lives in the query string, kept by the page itself.** The Ask page
-is one route (`/`), and the open chat is `?chat=<id>`, read once when the page starts and
+is one route (`/ask` since D41; `/` until then), and the open chat is `?chat=<id>`, read once when the page starts and
 then updated with `history.pushState`. A route per chat (`/chat/[id]`) would remount the
 page when a first question creates the chat, cutting the answer stream it is reading, and
 with Cache Components every URL read in a client component would need its own Suspense
@@ -292,6 +292,15 @@ it") are answered from the opening passages of the chosen documents (or of the t
 closest), because no single passage "answers" them. Gate 2 is unchanged: every sentence
 still needs a checked quote, so the looser gate lets the model try but cannot let an
 unsupported sentence through. Both thresholds stay provisional until the Phase 5 eval.
+
+**D41. A static landing page at `/`, the workspace at `/ask`.** Signed-out visitors used to
+be sent straight to a login form. The landing page is server-rendered and static; only its
+header knows about the session (a signed-in visitor gets "Open your documents"). Its
+pictures are drawn in code from the app's own interface and a fictional handbook page,
+not stock images, so they show exactly what the product does: a marked table row and the
+answer that quotes it. Colours and gradients use only the brand's blue, indigo, violet and
+coral (the ViralLens reference), plus highlighter yellow for quotes. It works down to
+320px wide.
 
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).

@@ -12,6 +12,9 @@
   --color-brand-deep: #2a0fb8;
   --color-violet: #7a33e6;
   --color-coral: #f9603f;
+  /* Highlighter yellow: how a quote looks marked on the page it came from. */
+  --color-marker: #ffef5c;
+  --color-paper-edge: #e7e2d6;
   --color-danger: #b42318;
   --color-success: #0b6b43;
 
@@ -24,6 +27,8 @@
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-be-vietnam), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Only for the drawn document pages on the landing page: other people's text, set apart. */
+  --font-doc: var(--font-source-serif), Georgia, serif;
 }
 
 body {
@@ -35,6 +40,66 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+}
+
+/* Gradients, built only from the brand's blue, indigo, violet and coral. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(115deg, #1d24f0 0%, #3a1fd6 45%, #7a33e6 100%);
+  background-size: 160% 100%;
+  background-position: 0% 50%;
+  transition: background-position 300ms ease;
+  &:hover {
+    background-position: 100% 50%;
+  }
+}
+
+/* A soft wash of light behind the top of the landing page. */
+@utility hero-glow {
+  background:
+    radial-gradient(42rem 26rem at 12% 8%, rgb(29 36 240 / 0.18), transparent 70%),
+    radial-gradient(36rem 24rem at 88% 18%, rgb(122 51 230 / 0.2), transparent 70%),
+    radial-gradient(30rem 20rem at 70% 62%, rgb(249 96 63 / 0.14), transparent 70%);
+}
+
+/* The surface the drawn documents lie on. */
+@utility bg-desk {
+  background:
+    radial-gradient(120% 90% at 0% 0%, #e6e9ff 0%, transparent 55%),
+    radial-gradient(90% 80% at 100% 0%, #efe3ff 0%, transparent 60%),
+    radial-gradient(80% 70% at 85% 100%, #ffe5da 0%, transparent 60%),
+    #f6f5ff;
+}
+
+@utility bg-tint {
+  background: linear-gradient(155deg, #f2f3ff 0%, #f8f1ff 55%, #fff3ee 100%);
+}
+
+@utility bg-cta {
+  background:
+    radial-gradient(55% 85% at 100% 100%, rgb(249 96 63 / 0.55), transparent 65%),
+    radial-gradient(65% 90% at 0% 0%, rgb(122 51 230 / 0.6), transparent 60%),
+    linear-gradient(135deg, #2a0fb8 0%, #1d24f0 55%, #3a1fd6 100%);
+}
+
+/* The landing page's one moment of motion: the quoted row is marked, as with a pen. */
+@keyframes marker-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* Works on wrapped inline text and on table cells; --marker-delay staggers the stroke. */
+.marker {
+  background-image: linear-gradient(var(--color-marker), var(--color-marker));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: marker-sweep 520ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation-delay: var(--marker-delay, 600ms);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,7 +7,7 @@ export function Wordmark({ href = "/" }: { href?: string }) {
       href={href}
       className="inline-flex items-center gap-2 rounded-input font-display text-xl font-semibold tracking-tight text-ink"
     >
-      <span aria-hidden="true" className="inline-block size-3 rounded-full bg-brand" />
+      <span aria-hidden="true" className="bg-brand-gradient inline-block size-3 rounded-full" />
       Docsays
     </Link>
   );

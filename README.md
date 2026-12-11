@@ -29,8 +29,8 @@ cp .env.example .env      # then set the two database passwords in it
 pnpm run dev
 ```
 
-Open **http://localhost:3100**, create an account, drop files on the **Documents** page,
-then ask questions on the **Ask** page.
+Open **http://localhost:3100** (the landing page), create an account, drop files on the
+**Documents** page, then ask questions on the **Ask** page (`/ask`).
 
 ## Uploading documents
 
@@ -101,7 +101,7 @@ Each question goes through these steps:
   - The checked sentences then appear, each with numbered source chips.
   - **Search in** limits a question to chosen documents.
   - Earlier chats are listed on the left. Each chat has its own address
-    (`/?chat=<id>`), so it can be reopened or bookmarked.
+    (`/ask?chat=<id>`), so it can be reopened or bookmarked.
 - **Source panel.** Click a chip to see:
   - the document, its version, the page and section;
   - the exact words the sentence is based on.

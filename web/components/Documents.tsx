@@ -313,7 +313,7 @@ export function Documents() {
           {documents.some((d) => d.current) ? (
             <p className="text-sm text-muted">
               Ready to ask?{" "}
-              <Link href="/" className="font-semibold text-brand underline-offset-4 hover:underline">
+              <Link href="/ask" className="font-semibold text-brand underline-offset-4 hover:underline">
                 Ask a question
               </Link>
             </p>
@@ -481,7 +481,7 @@ function DocumentCard({
             {current.suggestedQuestions.map((question) => (
               <li key={question}>
                 <Link
-                  href={`/?ask=${encodeURIComponent(question)}`}
+                  href={`/ask?ask=${encodeURIComponent(question)}`}
                   className="text-brand underline-offset-4 hover:underline"
                 >
                   {question}

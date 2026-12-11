@@ -23,7 +23,7 @@ import { Composer } from "./Composer";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SUGGESTIONS = 4;
 
-/** The chat named in the address bar (/?chat=<id>), and a question passed with ?ask=. */
+/** The chat named in the address bar (/ask?chat=<id>), and a question passed with ?ask=. */
 function readUrl(): { chat: string | null; ask: string | null } {
   const params = new URLSearchParams(window.location.search);
   const chat = params.get("chat");
@@ -31,7 +31,7 @@ function readUrl(): { chat: string | null; ask: string | null } {
 }
 
 function chatUrl(id: string | null): string {
-  return id ? `/?chat=${id}` : "/";
+  return id ? `/ask?chat=${id}` : "/ask";
 }
 
 /** Up to four suggested questions, taken in turn from each searchable document. */
