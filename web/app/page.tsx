@@ -11,8 +11,7 @@ export const metadata: Metadata = {
     "Upload your own PDFs and Word files, ask questions, and get answers where every sentence carries the exact words it came from.",
 };
 
-/* Edge to edge, with narrow gutters; capped only on very wide screens. */
-const container = "mx-auto w-full max-w-[120rem] px-4 sm:px-5 lg:px-6";
+const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
 
 const REFUSALS = [
   {

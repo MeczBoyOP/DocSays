@@ -338,8 +338,7 @@ sections, recent chats, the account) and a top bar stay fixed and only the conte
 them scrolls; on the Ask page only the conversation scrolls and the question box stays
 docked. The sidebar folds to a rail of icons on desktops (the choice is remembered) and
 becomes a drawer on phones, which keep their tab bar. The frame is a route-group layout, so
-it stays mounted between pages and the chat list loads once. The landing and sign-in pages
-use the full window width with narrow gutters instead of a centred column.
+it stays mounted between pages and the chat list loads once.
 
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).
