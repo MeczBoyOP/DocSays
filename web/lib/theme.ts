@@ -42,3 +42,39 @@ export function setThemePreference(preference: ThemePreference): void {
 export function setTheme(theme: Theme): void {
   setThemePreference(theme);
 }
+
+/** How long the new theme takes to spread across the page. */
+const SWITCH_MS = 900;
+
+/**
+ * Switches theme the way the Astrylx site does: the new theme spreads across the page as a
+ * circle growing from the point that was clicked, sized to reach the farthest corner. It runs
+ * inside a view transition, so the old and new pages are snapshots and only the circle moves.
+ *
+ * Plain switch where the browser has no view transitions or the visitor asks for reduced
+ * motion. A keyboard press has no pointer position, so the circle grows from `origin`'s
+ * fallback, the control's centre.
+ */
+export function setThemeAnimated(theme: Theme, origin: { x: number; y: number }): void {
+  const root = document.documentElement;
+  if (
+    typeof document.startViewTransition !== "function" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    setTheme(theme);
+    return;
+  }
+  const { x, y } = origin;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.dataset.themeTransition = "";
+  const transition = document.startViewTransition(() => setTheme(theme));
+  transition.ready
+    .then(() =>
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: SWITCH_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)", pseudoElement: "::view-transition-new(root)" },
+      ),
+    )
+    .catch(() => undefined);
+  void transition.finished.finally(() => delete root.dataset.themeTransition);
+}

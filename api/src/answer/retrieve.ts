@@ -16,6 +16,7 @@
  */
 import type { Embedder } from '../ai/embedder.js';
 import type { Reranker } from '../ai/reranker.js';
+import { MAX_EXCERPT_CHARS } from '../ai/summary.js';
 import { vectorLiteral } from '../documents/repo.js';
 import type { UserDb } from '../db/index.js';
 
@@ -53,12 +54,14 @@ export function fuseRanks(lists: string[][], k = RRF_K): string[] {
 
 type Row = Omit<Candidate, 'score'>;
 
-/** Candidate passages from both searches, fused. Runs inside the caller's withUser. */
+/**
+ * Candidate passages from both searches, fused, from one chat's current documents only.
+ * Runs inside the caller's withUser.
+ */
 export async function searchPassages(
   db: UserDb,
-  input: { question: string; queryVector: number[]; documentIds: string[] | null },
+  input: { question: string; queryVector: number[]; chatId: string },
 ): Promise<Row[]> {
-  const scope = input.documentIds && input.documentIds.length > 0 ? input.documentIds : null;
   // Row-level security and the current-version join filter the HNSW results after the
   // index scan; let pgvector keep scanning until it has enough rows that pass.
   await db.query('SET LOCAL hnsw.ef_search = 100');
@@ -68,12 +71,13 @@ export async function searchPassages(
     `SELECT id FROM (
        SELECT c.id, c.embedding <=> $1::vector AS distance
          FROM chunks c
-        WHERE EXISTS (SELECT 1 FROM documents d WHERE d.current_version_id = c.version_id)
-          AND ($2::uuid[] IS NULL OR c.document_id = ANY ($2::uuid[]))
+        WHERE EXISTS (SELECT 1 FROM documents d
+                       WHERE d.current_version_id = c.version_id
+                         AND d.chat_id = $2::uuid)
         ORDER BY c.embedding <=> $1::vector
         LIMIT ${POOL}) AS nearest
       ORDER BY distance, id`,
-    [vectorLiteral(input.queryVector), scope],
+    [vectorLiteral(input.queryVector), input.chatId],
   );
 
   // Any of the question's words may match (OR), ranked by how well they cover it.
@@ -83,11 +87,12 @@ export async function searchPassages(
      SELECT c.id
        FROM chunks c, q
       WHERE q.query IS NOT NULL AND c.tsv @@ q.query
-        AND EXISTS (SELECT 1 FROM documents d WHERE d.current_version_id = c.version_id)
-        AND ($2::uuid[] IS NULL OR c.document_id = ANY ($2::uuid[]))
+        AND EXISTS (SELECT 1 FROM documents d
+                     WHERE d.current_version_id = c.version_id
+                       AND d.chat_id = $2::uuid)
       ORDER BY ts_rank_cd(c.tsv, q.query) DESC, c.id
       LIMIT ${POOL}`,
-    [input.question, scope],
+    [input.question, input.chatId],
   );
 
   const ids = fuseRanks([vector.rows.map((r) => r.id), text.rows.map((r) => r.id)]).slice(0, FUSED);
@@ -96,10 +101,93 @@ export async function searchPassages(
   return ids.map((id) => byId.get(id)).filter((row): row is Row => row !== undefined);
 }
 
+/** More leading passages than any summary excerpt can hold (1,200-character passages). */
+const EXCERPT_SCAN = 40;
+
+/**
+ * The passages a suggested question is answered from, when the question is exactly one of
+ * the suggestions of a document in this chat.
+ * - evidence: the passage holding the words that answer it, found when the suggestion was
+ *   made (ai/summary.ts anchorQuestions). Always sent.
+ * - excerpt: for suggestions saved before evidence was recorded, the opening passages the
+ *   question was written from (the summary excerpt), for the caller to rank.
+ */
+export async function suggestionPassages(
+  db: UserDb,
+  input: { chatId: string; question: string; queryVector: number[] },
+): Promise<{ evidence: Row[]; excerpt: Row[] }> {
+  const { rows: matches } = await db.query<{ version_id: string; document_id: string; entry: unknown }>(
+    `SELECT v.id AS version_id, d.id AS document_id, q.value AS entry
+       FROM documents d
+       JOIN document_versions v ON v.id = d.current_version_id
+      CROSS JOIN LATERAL jsonb_array_elements(v.suggested_questions) AS q(value)
+      WHERE d.chat_id = $1
+        AND lower(btrim(CASE jsonb_typeof(q.value) WHEN 'string' THEN q.value #>> '{}' ELSE q.value ->> 'question' END))
+            = lower(btrim($2))`,
+    [input.chatId, input.question],
+  );
+  if (matches.length === 0) return { evidence: [], excerpt: [] };
+
+  const anchored = matches.flatMap((m) => {
+    const evidence = (m.entry as { evidence?: unknown } | null)?.evidence;
+    return Array.isArray(evidence)
+      ? evidence.filter((n): n is number => Number.isInteger(n)).map((ordinal) => ({ version: m.version_id, ordinal }))
+      : [];
+  });
+  const evidenceIds = anchored.length
+    ? (
+        await db.query<{ id: string }>(
+          `SELECT c.id FROM chunks c
+             JOIN unnest($1::uuid[], $2::int[]) AS e(version_id, ordinal)
+               ON c.version_id = e.version_id AND c.ordinal = e.ordinal`,
+          [anchored.map((a) => a.version), anchored.map((a) => a.ordinal)],
+        )
+      ).rows.map((row) => row.id)
+    : [];
+
+  const legacy = [...new Set(matches.filter((m) => typeof m.entry === 'string').map((m) => m.document_id))];
+  const excerptIds: string[] = [];
+  if (legacy.length > 0) {
+    const { rows } = await db.query<{ id: string; document_id: string; section: string | null; length: number }>(
+      `SELECT c.id, c.document_id, c.section, char_length(c.content) AS length
+         FROM documents d JOIN chunks c ON c.version_id = d.current_version_id
+        WHERE d.id = ANY ($1::uuid[]) AND c.ordinal < $2
+        ORDER BY d.id, c.ordinal`,
+      [legacy, EXCERPT_SCAN],
+    );
+    // Same packing as buildExcerpt: whole passages while they fit.
+    const used = new Map<string, number>();
+    const full = new Set<string>();
+    for (const row of rows) {
+      if (full.has(row.document_id)) continue;
+      const total = (used.get(row.document_id) ?? 0) + (row.section ? row.section.length + 3 : 0) + row.length + 2;
+      if (total > MAX_EXCERPT_CHARS) {
+        full.add(row.document_id);
+        continue;
+      }
+      used.set(row.document_id, total);
+      excerptIds.push(row.id);
+    }
+  }
+
+  const details = await passageDetails(db, [...evidenceIds, ...excerptIds], input.queryVector);
+  const byId = new Map(details.map((row) => [row.chunkId, row]));
+  const pick = (ids: string[]) => ids.map((id) => byId.get(id)).filter((row): row is Row => row !== undefined);
+  return { evidence: pick(evidenceIds), excerpt: pick(excerptIds) };
+}
+
+/** A chat's documents that can be answered from (a current version), newest first. */
+export async function chatDocuments(db: UserDb, chatId: string): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id FROM documents WHERE chat_id = $1 AND current_version_id IS NOT NULL ORDER BY updated_at DESC, id`,
+    [chatId],
+  );
+  return rows.map((row) => row.id);
+}
+
 /**
  * The opening passages of documents (current versions only), for questions about a
  * document as a whole ("what is this about?"), which no single passage answers.
- * Documents: those given, else the ones the search ranked highest.
  */
 export async function openingPassages(
   db: UserDb,

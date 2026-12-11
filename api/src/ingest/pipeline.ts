@@ -21,7 +21,7 @@
  */
 import type { Embedder } from '../ai/embedder.js';
 import { LlmRateLimitedError, type Llm } from '../ai/llm.js';
-import { buildExcerpt, summariseDocument, type DocumentSummary } from '../ai/summary.js';
+import { anchorQuestions, buildExcerpt, summariseDocument, type DocumentSummary } from '../ai/summary.js';
 import { transcribePage } from '../ai/vision.js';
 import type { ClaimedJob, UserDb } from '../db/index.js';
 import { withUser } from '../db/index.js';
@@ -223,7 +223,8 @@ export async function processVersion(deps: PipelineDeps, job: ClaimedJob): Promi
         lease: job.lease,
         chunkCount: chunks.length,
         summary: summary?.summary ?? null,
-        questions: summary?.questions ?? [],
+        // Only questions whose answer is found in the text, with where it is.
+        questions: summary ? anchorQuestions(summary.questions, chunks) : [],
       }),
     );
     if (result === 'gone') throw new VersionGone();

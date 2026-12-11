@@ -132,6 +132,10 @@ export interface DocumentVersionView {
 export interface DocumentView {
   id: string;
   name: string;
+  /** The chat this document was uploaded into; only that chat answers from it. Null for documents from before chats had their own. */
+  chatId: string | null;
+  /** That chat's title, for the Documents page. */
+  chatTitle: string | null;
   createdAt: string;
   updatedAt: string;
   /** The version answers come from. Null until the first version is ready. */
@@ -194,6 +198,8 @@ export interface NameConflictDetails {
 
 /**
  * Multipart fields sent with the file.
+ * - chatId: the chat the file belongs to; required for a new document. A new version
+ *   stays in its document's chat.
  * - auto: if a document with the same name exists, answer NAME_CONFLICT so the user can choose.
  * - new_version: add the file as a new version of `documentId`.
  * - separate: always create a new document.
@@ -202,10 +208,15 @@ export const uploadFieldsSchema = z
   .strictObject({
     mode: z.enum(['auto', 'new_version', 'separate']).default('auto'),
     documentId: z.uuid('Invalid document id').optional(),
+    chatId: z.uuid('Invalid chat id').optional(),
   })
   .refine((value) => value.mode !== 'new_version' || value.documentId !== undefined, {
     message: 'documentId is required for a new version',
     path: ['documentId'],
+  })
+  .refine((value) => value.mode === 'new_version' || value.chatId !== undefined, {
+    message: 'chatId is required: a document is uploaded into a chat',
+    path: ['chatId'],
   });
 export type UploadFields = z.infer<typeof uploadFieldsSchema>;
 
@@ -226,8 +237,6 @@ export const askSchema = z.strictObject({
     .trim()
     .min(1, 'Type a question')
     .max(QUESTION_MAX_LENGTH, `Questions can be at most ${QUESTION_MAX_LENGTH} characters`),
-  /** Only search these documents. Omitted or empty: all of the user's documents. */
-  documentIds: z.array(z.uuid('Invalid document id')).max(100).optional(),
 });
 export type AskInput = z.infer<typeof askSchema>;
 
@@ -279,8 +288,6 @@ export interface MessageView {
   citations: CitationView[];
   /** The follow-up question rewritten to stand alone, when it was rewritten. */
   standaloneQuestion: string | null;
-  /** Documents the question was limited to; empty means all. */
-  documentIds: string[];
   createdAt: string;
 }
 

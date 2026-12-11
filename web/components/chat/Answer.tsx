@@ -154,9 +154,8 @@ export function AssistantAnswer({
       <div className="flex flex-col gap-2 rounded-card border border-dashed border-line bg-cream px-5 py-4">
         <p className="font-medium">{message.content || NOT_FOUND_ANSWER}</p>
         <p className="text-sm text-muted">
-          Nothing in {message.documentIds.length > 0 ? "the documents you selected" : "your documents"} was close enough
-          to answer this, so no answer was made up. Try different words, or check that the right document is uploaded
-          {message.documentIds.length > 0 ? " and selected" : ""}.
+          Nothing in this chat’s documents was close enough to answer this, so no answer was made up. Try different
+          words, or add the right document to this chat.
         </p>
       </div>
     );

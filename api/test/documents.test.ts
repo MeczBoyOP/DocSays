@@ -3,6 +3,7 @@
  * (CLAUDE.md invariant 4), deletion (invariant 5) and isolation (invariant 1).
  * The embedder is a deterministic fake and no language model is configured.
  */
+import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { noLlm, type Llm } from '../src/ai/llm.js';
@@ -180,15 +181,39 @@ describe('upload', () => {
     expect([empty.status, empty.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
   });
 
-  it('rejects the exact same file twice, whatever it is called', async () => {
+  it('rejects the exact same file twice in one chat, whatever it is called', async () => {
     const alice = await newUser();
     expect((await alice.upload({ name: 'a.md', bytes: text('Same bytes.') })).status).toBe(202);
     const again = await alice.upload({ name: 'b.md', bytes: text('Same bytes.') });
     expect([again.status, again.body.error.code]).toEqual([409, 'DUPLICATE_DOCUMENT']);
     expect(again.body.error.message).toContain('"a.md"');
+    // Each chat has its own documents, so the same file may go into a second chat,
+    // and the same name there is not a clash either.
+    const second = (await alice.post('/api/chats', {})).body.chat.id as string;
+    expect((await alice.upload({ name: 'a.md', bytes: text('Same bytes.') }, { chatId: second })).status).toBe(202);
     // Another user may upload the same file: duplicates are per user.
     const bob = await newUser();
     expect((await bob.upload({ name: 'a.md', bytes: text('Same bytes.') })).status).toBe(202);
+  });
+
+  it('puts a new document into a chat: one must be named, and it must be the user’s', async () => {
+    const alice = await newUser();
+    const none = await alice.upload({ name: 'a.md', bytes: text('No chat.') }, { chatId: '' });
+    expect([none.status, none.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+    const invented = await alice.upload({ name: 'a.md', bytes: text('No such chat.') }, { chatId: randomUUID() });
+    expect([invented.status, invented.body.error.code]).toEqual([404, 'NOT_FOUND']);
+
+    const chatId = (await alice.chat())!;
+    const uploaded = await alice.upload({ name: 'a.md', bytes: text('In a chat.') });
+    expect(uploaded.body.document).toMatchObject({ chatId, chatTitle: 'New chat' });
+    // A new version stays in its document's chat, wherever the request says.
+    const other = (await alice.post('/api/chats', {})).body.chat.id as string;
+    const v2 = await alice.upload(
+      { name: 'a.md', bytes: text('In a chat, again.') },
+      { mode: 'new_version', documentId: uploaded.body.document.id, chatId: other },
+    );
+    expect(v2.status).toBe(202);
+    expect(v2.body.document.chatId).toBe(chatId);
   });
 
   it('asks whether a same-name upload is a new version or a separate document', async () => {

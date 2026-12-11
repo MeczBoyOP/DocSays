@@ -7,12 +7,13 @@ import {
   type DocumentListResponse,
   type DocumentView,
   type MessageView,
+  type NameConflictDetails,
 } from "@docsays/shared";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { askQuestion } from "@/lib/chat";
+import { ACCEPTED_EXTENSIONS, precheck, uploadFile, type UploadMode } from "@/lib/upload";
 import { progressText } from "../Documents";
 import { Button, Notice, Spinner } from "../ui";
 import { Working, WorkingGlyph } from "../Working";
@@ -43,10 +44,8 @@ function chatUrl(id: string | null): string {
 }
 
 /** Up to four suggested questions, taken in turn from each searchable document. */
-function suggestionsFrom(documents: DocumentView[], scope: string[]): string[] {
-  const lists = documents
-    .filter((d) => d.current && (scope.length === 0 || scope.includes(d.id)))
-    .map((d) => d.current!.suggestedQuestions);
+function suggestionsFrom(documents: DocumentView[]): string[] {
+  const lists = documents.filter((d) => d.current).map((d) => d.current!.suggestedQuestions);
   const out: string[] = [];
   for (let round = 0; out.length < MAX_SUGGESTIONS && lists.some((list) => list.length > round); round += 1) {
     for (const list of lists) {
@@ -58,6 +57,22 @@ function suggestionsFrom(documents: DocumentView[], scope: string[]): string[] {
 }
 
 type ChatState = "idle" | "loading" | "error" | "missing";
+
+/** A file on its way into this chat. */
+interface ChatUpload {
+  key: string;
+  name: string;
+  progress: number;
+  error: string | null;
+}
+
+/** A file whose name matches a document already in this chat: new version, or keep both? */
+interface ChatConflict {
+  key: string;
+  file: File;
+  chatId: string;
+  details: NameConflictDetails;
+}
 
 /**
  * Rendered only in the browser, after the session is known (see AppShell). The chat to open
@@ -73,19 +88,22 @@ export function ChatWorkspace() {
   const [chatState, setChatState] = useState<ChatState>(initial.chat ? "loading" : "idle");
   const [reloadKey, setReloadKey] = useState(0);
   const [messages, setMessages] = useState<MessageView[]>([]);
-  const [documents, setDocuments] = useState<DocumentView[] | null>(null);
+  // All of the user's documents; the chat shows and answers from its own (`chatDocuments`).
+  const [allDocuments, setAllDocuments] = useState<DocumentView[] | null>(null);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
 
   const [pending, setPending] = useState<PendingAnswer | null>(null);
   const [askError, setAskError] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => (initial.ask ?? "").slice(0, QUESTION_MAX_LENGTH));
-  const [scope, setScope] = useState<string[]>([]);
+  const [uploads, setUploads] = useState<ChatUpload[]>([]);
+  const [conflicts, setConflicts] = useState<ChatConflict[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<SelectedCitation | null>(null);
   const [docsOpen, setDocsOpen] = useState(false);
   const [docsSide, setDocsSide] = useState<PanelSide>(() =>
     window.localStorage.getItem(SIDE_KEY) === "left" ? "left" : "right",
   );
-  const router = useRouter();
   const { add: addChat, refresh: refreshChats, setActiveId, register } = useChats();
   const [announcement, setAnnouncement] = useState("");
 
@@ -108,7 +126,7 @@ export function ChatWorkspace() {
     () =>
       api<DocumentListResponse>("/documents").then(
         (body) => {
-          setDocuments(body.documents);
+          setAllDocuments(body.documents);
           setDocumentsError(null);
           return body.documents;
         },
@@ -124,12 +142,8 @@ export function ChatWorkspace() {
     void refreshDocuments();
   }, [refreshDocuments]);
 
-  // Uploading comes first: with no documents there is nothing to ask, so a new chat sends
-  // the user to the upload page (an old chat can still be read).
-  const noDocuments = documents !== null && documents.length === 0;
-  useEffect(() => {
-    if (noDocuments && chatId === null) router.replace("/documents");
-  }, [noDocuments, chatId, router]);
+  // Each chat has its own documents: the ones uploaded into it. A new chat has none yet.
+  const documents = allDocuments === null ? null : chatId === null ? [] : allDocuments.filter((d) => d.chatId === chatId);
 
   // While a document is still being read, keep its status (and whether the chat can be
   // used yet) up to date.
@@ -138,7 +152,7 @@ export function ChatWorkspace() {
     if (!processing) return;
     const timer = setTimeout(() => void refreshDocuments(), POLL_MS);
     return () => clearTimeout(timer);
-  }, [processing, documents, refreshDocuments]);
+  }, [processing, allDocuments, refreshDocuments]);
 
   // One side panel at a time: a source and the documents never squeeze the chat together.
   const selectCitation = useCallback((citation: SelectedCitation | null) => {
@@ -212,9 +226,11 @@ export function ChatWorkspace() {
         },
         deleted: (id) => {
           if (id === chatId) openChat(null, "replace");
+          // Its documents went with it.
+          void refreshDocuments();
         },
       }),
-    [register, openChat, chatId],
+    [register, openChat, chatId, refreshDocuments],
   );
 
   // Back and forward move between chats.
@@ -232,6 +248,65 @@ export function ChatWorkspace() {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length, pending]);
 
+  /** The open chat, created first if this is a new one (asking or adding files starts it). */
+  async function ensureChat(): Promise<string> {
+    if (chatId !== null) return chatId;
+    const { chat } = await api<{ chat: ChatView }>("/chats", { method: "POST", json: {} });
+    freshChatRef.current = chat.id;
+    addChat(chat);
+    setChatId(chat.id);
+    window.history.pushState(null, "", chatUrl(chat.id));
+    return chat.id;
+  }
+
+  /** Sends one file; a same-name clash in this chat is queued as a question for the user. */
+  async function sendFile(file: File, target: UploadMode): Promise<void> {
+    const key = `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`;
+    const problem = precheck(file);
+    setUploads((items) => [...items, { key, name: file.name, progress: 0, error: problem }]);
+    if (problem) return;
+    try {
+      await uploadFile(file, target, (progress) =>
+        setUploads((items) => items.map((item) => (item.key === key ? { ...item, progress } : item))),
+      );
+      setUploads((items) => items.filter((item) => item.key !== key));
+      await refreshDocuments();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "NAME_CONFLICT" && error.conflict && target.mode !== "new_version") {
+        const details = error.conflict;
+        setUploads((items) => items.filter((item) => item.key !== key));
+        setConflicts((queue) => [...queue, { key, file, chatId: target.chatId, details }]);
+        return;
+      }
+      const message = error instanceof ApiError ? error.message : "The upload failed. Try again.";
+      setUploads((items) => items.map((item) => (item.key === key ? { ...item, error: message } : item)));
+    }
+  }
+
+  /** Adds files to this chat (starting it if it is new); they are read in the background. */
+  async function addFiles(files: File[]) {
+    if (files.length === 0) return;
+    let id: string;
+    try {
+      id = await ensureChat();
+    } catch (error) {
+      setAskError(error instanceof ApiError ? error.message : "Could not start a chat for these files. Try again.");
+      return;
+    }
+    await Promise.all(files.map((file) => sendFile(file, { mode: "auto", chatId: id })));
+  }
+
+  function resolveConflict(conflict: ChatConflict, target: UploadMode | null) {
+    setConflicts((queue) => queue.filter((item) => item.key !== conflict.key));
+    if (target) void sendFile(conflict.file, target);
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (event.dataTransfer.files.length > 0) void addFiles(Array.from(event.dataTransfer.files));
+  }
+
   async function ask(question: string) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -244,19 +319,11 @@ export function ChatWorkspace() {
 
     let questionMessage: MessageView | null = null;
     let finished = false;
-    let id = chatId;
     try {
-      if (id === null) {
-        const { chat } = await api<{ chat: ChatView }>("/chats", { method: "POST", json: {} });
-        id = chat.id;
-        freshChatRef.current = id;
-        addChat(chat);
-        setChatId(id);
-        window.history.pushState(null, "", chatUrl(id));
-      }
+      const id = await ensureChat();
       await askQuestion(
         id,
-        { question, ...(scope.length > 0 ? { documentIds: scope } : {}) },
+        { question },
         (event) => {
           switch (event.type) {
             case "question":
@@ -315,13 +382,7 @@ export function ChatWorkspace() {
       } else if (error instanceof ApiError && asked === null) {
         // Refused before anything was saved: put the question back so it is not lost.
         setDraft(question);
-        if (error.status === 404 && scope.length > 0) {
-          const fresh = await refreshDocuments();
-          if (fresh) setScope((current) => current.filter((s) => fresh.some((d) => d.id === s && d.current)));
-          setAskError("A document you selected no longer exists. The selection has been updated; ask again.");
-        } else {
-          setAskError(error.message);
-        }
+        setAskError(error.message);
       } else {
         setAskError("The connection was lost while answering. Showing what was saved.");
         freshChatRef.current = null;
@@ -337,7 +398,7 @@ export function ChatWorkspace() {
 
   const busy = pending !== null;
   const searchable = documents?.filter((d) => d.current) ?? [];
-  const documentName = (id: string) => documents?.find((d) => d.id === id)?.name ?? "a deleted document";
+  const conflict = conflicts[0];
 
   let body;
   if (chatState === "loading") {
@@ -369,7 +430,8 @@ export function ChatWorkspace() {
         error={documentsError}
         onRetry={() => void refreshDocuments()}
         onShowDocuments={openDocuments}
-        suggestions={documents ? suggestionsFrom(documents, scope) : []}
+        onAddFiles={() => fileInput.current?.click()}
+        suggestions={documents ? suggestionsFrom(documents) : []}
         onAsk={(question) => void ask(question)}
       />
     );
@@ -380,11 +442,7 @@ export function ChatWorkspace() {
           if (message.role === "user") {
             return (
               <li key={message.id}>
-                <UserBubble
-                  text={message.content}
-                  standalone={message.standaloneQuestion}
-                  scope={message.documentIds.map(documentName)}
-                />
+                <UserBubble text={message.content} standalone={message.standaloneQuestion} />
               </li>
             );
           }
@@ -405,7 +463,7 @@ export function ChatWorkspace() {
         {pending ? (
           <>
             <li>
-              <UserBubble text={pending.question} standalone={null} scope={scope.map(documentName)} />
+              <UserBubble text={pending.question} standalone={null} />
             </li>
             <li>
               <PendingAnswerView pending={pending} selectedKey={selected?.key ?? null} onSelect={selectCitation} />
@@ -420,8 +478,41 @@ export function ChatWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="relative isolate flex min-w-0 flex-1 flex-col">
-        {/* A soft glow in the brand's indigo, violet and blue, rising behind the question box. */}
+      {/* Files dropped anywhere on the conversation are added to this chat. */}
+      <div
+        className="relative isolate flex min-w-0 flex-1 flex-col"
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={onDrop}
+      >
+        {dragging ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-panel border-2 border-dashed border-brand bg-paper/85 font-display text-lg font-semibold text-brand backdrop-blur-sm"
+          >
+            Drop to add to this chat
+          </div>
+        ) : null}
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          accept={ACCEPTED_EXTENSIONS.join(",")}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            if (event.target.files) void addFiles(Array.from(event.target.files));
+            event.target.value = "";
+          }}
+        />
+        {/* A soft glow in the brand's emerald, teal and cyan, rising behind the question box. */}
         <div aria-hidden="true" className="chat-glow pointer-events-none absolute inset-0 -z-10" />
         {/* Only the conversation scrolls; the composer stays docked below it. Its last
             1.5rem fades out, so text slides under the glow rather than being cut off. */}
@@ -437,9 +528,9 @@ export function ChatWorkspace() {
             <button
               type="button"
               onClick={openDocuments}
-              aria-label={`Show your documents (${documents.length})`}
-              title="Show your documents"
-              className={`bg-brand-gradient absolute -top-15 z-10 inline-flex h-12 items-center gap-2 rounded-pill pr-4 pl-3.5 text-sm font-semibold text-white shadow-[0_0.75rem_1.75rem_-0.5rem_rgb(123_53_232/0.65)] ring-1 ring-white/15 transition-transform hover:-translate-y-0.5 ${
+              aria-label={`Show this chat’s documents (${documents.length})`}
+              title="Show this chat’s documents"
+              className={`bg-brand-gradient absolute -top-15 z-10 inline-flex h-12 items-center gap-2 rounded-pill pr-4 pl-3.5 text-sm font-semibold text-white shadow-[0_0.75rem_1.75rem_-0.5rem_rgb(4_120_87/0.55)] ring-1 ring-white/15 transition-transform hover:-translate-y-0.5 ${
                 docsSide === "left" ? "left-4 sm:left-6" : "right-4 sm:right-6"
               }`}
             >
@@ -455,6 +546,14 @@ export function ChatWorkspace() {
           ) : null}
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 sm:px-6">
             {askError ? <Notice tone="error">{askError}</Notice> : null}
+            {conflict ? (
+              <ConflictPrompt
+                key={conflict.key}
+                conflict={conflict}
+                onAnswer={(target) => resolveConflict(conflict, target)}
+              />
+            ) : null}
+            <UploadList uploads={uploads} onDismiss={(key) => setUploads((items) => items.filter((i) => i.key !== key))} />
             {canAsk || messages.length > 0 ? (
               <Composer
                 draft={draft}
@@ -462,14 +561,12 @@ export function ChatWorkspace() {
                 onSubmit={(question) => void ask(question)}
                 busy={busy}
                 onStop={() => controllerRef.current?.abort()}
-                documents={documents ?? []}
-                scope={scope}
-                onScope={setScope}
+                onAttach={() => fileInput.current?.click()}
                 inputRef={inputRef}
               />
             ) : null}
             <p className="text-center text-xs text-muted max-sm:hidden">
-              Answers use only your documents. Every sentence links to the exact words it is based on.
+              Answers use only this chat’s documents. Every sentence links to the exact words it is based on.
             </p>
           </div>
         </div>
@@ -483,12 +580,7 @@ export function ChatWorkspace() {
           side={docsSide}
           onSwap={swapSides}
           onClose={closeDocuments}
-          onAskAbout={(id) => {
-            setScope([id]);
-            // On narrow screens the panel covers the chat; on wide ones it can stay.
-            if (!window.matchMedia("(min-width: 64rem)").matches) setDocsOpen(false);
-            inputRef.current?.focus();
-          }}
+          onAddFiles={() => fileInput.current?.click()}
         />
       ) : null}
 
@@ -499,12 +591,75 @@ export function ChatWorkspace() {
   );
 }
 
-function UserBubble({ text, standalone, scope }: { text: string; standalone: string | null; scope: string[] }) {
+function UserBubble({ text, standalone }: { text: string; standalone: string | null }) {
   return (
     <div className="flex flex-col items-end gap-1">
       <p className="max-w-[85%] rounded-card rounded-br-md bg-cream px-4 py-2.5 whitespace-pre-wrap wrap-break-word">{text}</p>
       {standalone ? <p className="max-w-[85%] text-right text-xs text-muted">Searched as: “{standalone}”</p> : null}
-      {scope.length > 0 ? <p className="max-w-[85%] text-right text-xs text-muted">In: {scope.join(", ")}</p> : null}
+    </div>
+  );
+}
+
+/** Files on their way into this chat, and any that were refused (with why). */
+function UploadList({ uploads, onDismiss }: { uploads: ChatUpload[]; onDismiss: (key: string) => void }) {
+  if (uploads.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-1.5" aria-label="Uploads">
+      {uploads.map((item) => (
+        <li key={item.key} className="flex flex-col gap-1 rounded-input border border-line bg-paper px-3.5 py-2 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate font-medium">{item.name}</span>
+            {item.error ? (
+              <button type="button" className="shrink-0 text-xs text-muted underline hover:text-ink" onClick={() => onDismiss(item.key)}>
+                Dismiss
+              </button>
+            ) : (
+              <span className="shrink-0 text-xs tabular-nums text-muted">Uploading {Math.round(item.progress * 100)}%</span>
+            )}
+          </div>
+          {item.error ? (
+            <p role="alert" className="text-xs text-danger">
+              {item.error}
+            </p>
+          ) : (
+            <div
+              role="progressbar"
+              aria-label={`Uploading ${item.name}`}
+              aria-valuenow={Math.round(item.progress * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1 overflow-hidden rounded-pill bg-line"
+            >
+              <div className="bg-brand-gradient h-full transition-[width]" style={{ width: `${item.progress * 100}%` }} />
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A file with the same name as a document already in this chat: a newer version of it, or a second document? */
+function ConflictPrompt({ conflict, onAnswer }: { conflict: ChatConflict; onAnswer: (target: UploadMode | null) => void }) {
+  const { file, details, chatId } = conflict;
+  return (
+    <div role="alertdialog" aria-label="Same name as a document in this chat" className="flex flex-col gap-2 rounded-card border border-brand/40 bg-paper px-4 py-3 text-sm">
+      <p>
+        <strong>“{file.name}”</strong> has the same name as <strong>“{details.name}”</strong>
+        {details.currentVersionNumber ? ` (version ${details.currentVersionNumber})` : ""} in this chat. Is it a newer
+        version of it? A new version replaces the old one once it is read; until then answers use the old one.
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" className="min-h-9" onClick={() => onAnswer(null)}>
+          Skip this file
+        </Button>
+        <Button variant="secondary" className="min-h-9" onClick={() => onAnswer({ mode: "separate", chatId })}>
+          Keep both
+        </Button>
+        <Button className="min-h-9" onClick={() => onAnswer({ mode: "new_version", documentId: details.documentId })}>
+          New version
+        </Button>
+      </div>
     </div>
   );
 }
@@ -566,6 +721,7 @@ function EmptyState({
   error,
   onRetry,
   onShowDocuments,
+  onAddFiles,
   suggestions,
   onAsk,
 }: {
@@ -573,6 +729,7 @@ function EmptyState({
   error: string | null;
   onRetry: () => void;
   onShowDocuments: () => void;
+  onAddFiles: () => void;
   suggestions: string[];
   onAsk: (question: string) => void;
 }) {
@@ -599,20 +756,18 @@ function EmptyState({
           What do you want to know?
         </h1>
         <p className="mt-2 max-w-xl text-muted">
-          Answers come only from your own documents. Each sentence shows the exact words it is based on, and if your
-          documents do not say, you are told so instead of getting a guess.
+          Answers come only from the documents in this chat. Each sentence shows the exact words it is based on, and if
+          they do not say, you are told so instead of getting a guess.
         </p>
       </div>
       {documents.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-cream px-6 py-5">
-          <p className="font-medium">Upload a document first.</p>
-          <p className="text-sm text-muted">PDF, Word, text or Markdown. It takes a moment to process, then you can ask.</p>
-          <Link
-            href="/documents"
-            className="bg-brand-gradient inline-flex min-h-11 items-center rounded-pill px-6 text-sm font-semibold text-white"
-          >
-            Go to documents
-          </Link>
+        <div className="flex flex-col items-start gap-3 rounded-card border-2 border-dashed border-line bg-cream px-6 py-5">
+          <p className="font-medium">Add the documents this chat should answer from.</p>
+          <p className="text-sm text-muted">
+            PDF, Word, text or Markdown, up to 50 MB each. Choose files or drop them here; they are read in the
+            background, and only this chat uses them.
+          </p>
+          <Button onClick={onAddFiles}>Add files</Button>
         </div>
       ) : ready.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-cream px-6 py-5">
@@ -620,8 +775,8 @@ function EmptyState({
             <ReadingProgress documents={documents} />
           ) : (
             <>
-              <p className="font-medium">None of your documents could be read.</p>
-              <p className="text-sm text-muted">See why in the documents list, then retry or upload another file.</p>
+              <p className="font-medium">None of this chat’s documents could be read.</p>
+              <p className="text-sm text-muted">See why in the documents list, then retry or add another file.</p>
             </>
           )}
           <Button variant="secondary" onClick={onShowDocuments}>

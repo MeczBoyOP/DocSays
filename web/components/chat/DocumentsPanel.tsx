@@ -34,7 +34,7 @@ function placeOf(passage: DocumentPassage): string {
 }
 
 /**
- * The documents beside the chat: what is uploaded and how far each one has been read, and a
+ * This chat's documents, beside it: what is uploaded and how far each one has been read, and a
  * reader for each that shows the passages DocSays took from it, the same text answers quote.
  * On wide screens it is a column on either side of the chat (the user picks); on narrow ones
  * it covers the screen.
@@ -44,13 +44,14 @@ export function DocumentsPanel({
   side,
   onSwap,
   onClose,
-  onAskAbout,
+  onAddFiles,
 }: {
   documents: DocumentView[] | null;
   side: PanelSide;
   onSwap: () => void;
   onClose: () => void;
-  onAskAbout: (documentId: string) => void;
+  /** Opens the file picker: files go into this chat. */
+  onAddFiles: () => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -71,7 +72,7 @@ export function DocumentsPanel({
 
   return (
     <aside
-      aria-label="Your documents"
+      aria-label="This chat’s documents"
       className={`fixed inset-0 z-50 flex flex-col bg-paper pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:w-[28rem] lg:shrink-0 lg:pt-0 lg:pb-0 xl:w-[32rem] ${
         side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"
       } border-line`}
@@ -83,7 +84,7 @@ export function DocumentsPanel({
           </button>
         ) : null}
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 truncate px-1 font-display text-lg font-semibold outline-none">
-          {open ? open.name : "Your documents"}
+          {open ? open.name : "This chat’s documents"}
         </h2>
         <button
           type="button"
@@ -101,16 +102,24 @@ export function DocumentsPanel({
 
       <div className="side-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {open ? (
-          <Reader key={open.id} document={open} onAskAbout={() => onAskAbout(open.id)} />
+          <Reader key={open.id} document={open} />
         ) : (
-          <DocumentList documents={documents} onOpen={setOpenId} />
+          <DocumentList documents={documents} onOpen={setOpenId} onAddFiles={onAddFiles} />
         )}
       </div>
     </aside>
   );
 }
 
-function DocumentList({ documents, onOpen }: { documents: DocumentView[] | null; onOpen: (id: string) => void }) {
+function DocumentList({
+  documents,
+  onOpen,
+  onAddFiles,
+}: {
+  documents: DocumentView[] | null;
+  onOpen: (id: string) => void;
+  onAddFiles: () => void;
+}) {
   if (documents === null) {
     return (
       <p role="status" className="flex items-center gap-2 p-5 text-sm text-muted">
@@ -120,7 +129,7 @@ function DocumentList({ documents, onOpen }: { documents: DocumentView[] | null;
   }
   return (
     <div className="flex flex-col gap-3 p-4">
-      {documents.length === 0 ? <p className="px-1 text-sm text-muted">No documents yet.</p> : null}
+      {documents.length === 0 ? <p className="px-1 text-sm text-muted">No documents in this chat yet.</p> : null}
       <ul className="flex flex-col gap-2">
         {documents.map((document) => {
           const shown = document.current ?? document.pending;
@@ -151,18 +160,21 @@ function DocumentList({ documents, onOpen }: { documents: DocumentView[] | null;
           );
         })}
       </ul>
-      <Link
-        href="/documents"
-        className="inline-flex min-h-11 w-fit items-center rounded-pill border border-line px-5 text-sm font-semibold hover:border-ink"
-      >
-        Upload or manage documents
-      </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={onAddFiles}>Add files</Button>
+        <Link
+          href="/documents"
+          className="inline-flex min-h-11 w-fit items-center rounded-pill border border-line px-5 text-sm font-semibold hover:border-ink"
+        >
+          Manage all documents
+        </Link>
+      </div>
     </div>
   );
 }
 
 /** The passages of one document's current version, loaded a page at a time. */
-function Reader({ document, onAskAbout }: { document: DocumentView; onAskAbout: () => void }) {
+function Reader({ document }: { document: DocumentView }) {
   const [text, setText] = useState<DocumentTextResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -210,7 +222,6 @@ function Reader({ document, onAskAbout }: { document: DocumentView; onAskAbout: 
         {current?.summary ? <p className="text-sm leading-relaxed">{current.summary}</p> : null}
         {current ? (
           <div className="flex flex-wrap gap-2">
-            <Button onClick={onAskAbout}>Ask about this document</Button>
             <a
               href={`/api/documents/${document.id}/file`}
               className="inline-flex min-h-11 items-center rounded-pill border border-line px-5 text-sm font-semibold hover:border-ink"

@@ -1,11 +1,12 @@
 "use client";
 
-import type { DocumentListResponse, DocumentVersionView, DocumentView, NameConflictDetails } from "@docsays/shared";
+import type { ChatView, DocumentListResponse, DocumentVersionView, DocumentView, NameConflictDetails } from "@docsays/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { ACCEPTED_EXTENSIONS, precheck, uploadFile, type UploadMode } from "@/lib/upload";
+import { useChats } from "./chat/ChatsContext";
 import { Dialog } from "./Dialog";
 import { Button, Notice, Spinner } from "./ui";
 
@@ -27,6 +28,7 @@ interface UploadItem {
 interface Conflict {
   key: string;
   file: File;
+  chatId: string;
   details: NameConflictDetails;
 }
 
@@ -57,6 +59,7 @@ export function progressText(version: DocumentVersionView): string {
 
 export function Documents() {
   const router = useRouter();
+  const { add: addChat } = useChats();
   const [documents, setDocuments] = useState<DocumentView[] | null>(null);
   // The last refresh failed. Before the first good load this replaces the list; after it,
   // the last good list stays and this is shown as a small notice while polling retries.
@@ -131,10 +134,10 @@ export function Documents() {
         await refresh();
         return true;
       } catch (error) {
-        if (error instanceof ApiError && error.code === "NAME_CONFLICT" && error.conflict) {
+        if (error instanceof ApiError && error.code === "NAME_CONFLICT" && error.conflict && target.mode !== "new_version") {
           const details = error.conflict;
           setUploads((items) => items.filter((item) => item.key !== key));
-          setConflicts((queue) => [...queue, { key, file, details }]);
+          setConflicts((queue) => [...queue, { key, file, chatId: target.chatId, details }]);
           return false;
         }
         const message = error instanceof ApiError ? error.message : "The upload failed. Try again.";
@@ -146,15 +149,23 @@ export function Documents() {
   );
 
   /**
-   * Uploads every file at once. A first upload (no documents before it) is the start of the
-   * flow: once all its files are in, the chat opens, and they are read in the background
+   * Each chat answers from its own documents, so files uploaded here start a new chat
+   * together. Once all of them are in, that chat opens and they are read in the background
    * while it does. If any file failed, the page stays so the reason can be read.
    */
   async function sendAll(files: FileList | File[]) {
     const list = Array.from(files);
-    const first = documents !== null && documents.length === 0 && uploads.length === 0;
-    const results = await Promise.all(list.map((file) => send(file, { mode: "auto" })));
-    if (first && list.length > 0 && results.every(Boolean)) router.push("/ask");
+    if (list.length === 0) return;
+    let chat: ChatView;
+    try {
+      ({ chat } = await api<{ chat: ChatView }>("/chats", { method: "POST", json: {} }));
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : "Could not start a chat for these files. Try again.");
+      return;
+    }
+    addChat(chat);
+    const results = await Promise.all(list.map((file) => send(file, { mode: "auto", chatId: chat.id })));
+    if (results.every(Boolean)) router.push(`/ask?chat=${chat.id}`);
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -220,9 +231,10 @@ export function Documents() {
             {documents?.length === 0 ? "Start with your documents" : "Your documents"}
           </h1>
           <p className="mt-2 max-w-2xl text-muted">
-            {documents?.length === 0
-              ? "Upload one or more files: PDF, Word, text or Markdown, up to 50 MB each. Only you can see them. As soon as they are in, the chat opens and they are read in the background."
-              : "Upload PDF, Word, text or Markdown files up to 50 MB. Only you can see them. Each file is read and indexed in the background; you can keep working meanwhile."}
+            Each chat answers only from the files uploaded into it. Files you upload here start a new chat together:
+            PDF, Word, text or Markdown, up to 50 MB each. Only you can see them. As soon as they are in, the chat
+            opens and they are read in the background. To add files to a chat you already have, use Add files in that
+            chat.
           </p>
         </div>
 
@@ -324,13 +336,6 @@ export function Documents() {
           </p>
         ) : (
           <>
-          <p className="text-sm text-muted">
-            Ready to ask?{" "}
-            <Link href="/ask" className="font-semibold text-brand underline-offset-4 hover:underline">
-              Go to the chat
-            </Link>
-            {documents.some((d) => d.current) ? null : " (you can ask once a document is ready)"}
-          </p>
           <ul className="grid gap-4 md:grid-cols-2">
             {documents.map((document) => (
               <li key={document.id}>
@@ -415,7 +420,7 @@ function ConflictPrompt({ conflict, onAnswer }: { conflict: Conflict; onAnswer: 
       <p ref={question} tabIndex={-1} className="text-sm text-muted outline-none">
         The file <strong className="text-ink">“{file.name}”</strong> ({formatBytes(file.size)}) has the same name as{" "}
         <strong className="text-ink">“{details.name}”</strong>
-        {details.currentVersionNumber ? ` (version ${details.currentVersionNumber})` : ""}, which you already have. Is
+        {details.currentVersionNumber ? ` (version ${details.currentVersionNumber})` : ""}, already in this chat. Is
         it a newer version of that document, or a different document?
       </p>
       <p className="text-sm text-muted">
@@ -426,7 +431,7 @@ function ConflictPrompt({ conflict, onAnswer }: { conflict: Conflict; onAnswer: 
         <Button variant="secondary" onClick={() => onAnswer(null)}>
           Cancel
         </Button>
-        <Button variant="secondary" disabled={!armed} onClick={() => onAnswer({ mode: "separate" })}>
+        <Button variant="secondary" disabled={!armed} onClick={() => onAnswer({ mode: "separate", chatId: conflict.chatId })}>
           Separate document
         </Button>
         <Button disabled={!armed} onClick={() => onAnswer({ mode: "new_version", documentId: details.documentId })}>
@@ -476,6 +481,16 @@ function DocumentCard({
         {shown ? <StatusBadge version={shown} /> : null}
       </header>
 
+      <p className="text-sm">
+        {document.chatId ? (
+          <Link href={`/ask?chat=${document.chatId}`} className="font-medium text-brand underline-offset-4 hover:underline">
+            In chat: {document.chatTitle ?? "Untitled chat"}
+          </Link>
+        ) : (
+          <span className="text-muted">Not in a chat (uploaded before each chat had its own documents)</span>
+        )}
+      </p>
+
       {current ? (
         <p className="text-sm text-muted">
           Version {current.versionNumber} · {TYPE_LABEL[current.fileType]}
@@ -487,14 +502,14 @@ function DocumentCard({
 
       {current?.summary ? <p className="text-sm leading-relaxed">{current.summary}</p> : null}
 
-      {current && current.suggestedQuestions.length > 0 ? (
+      {current && document.chatId && current.suggestedQuestions.length > 0 ? (
         <div className="text-sm">
           <p className="font-medium">You could ask:</p>
           <ul className="mt-1 flex flex-col gap-1">
             {current.suggestedQuestions.map((question) => (
               <li key={question}>
                 <Link
-                  href={`/ask?ask=${encodeURIComponent(question)}`}
+                  href={`/ask?${document.chatId ? `chat=${document.chatId}&` : ""}ask=${encodeURIComponent(question)}`}
                   className="text-brand underline-offset-4 hover:underline"
                 >
                   {question}

@@ -134,12 +134,11 @@ beforeAll(async () => {
     ids.aliceFailedVersion,
   ]);
 
-  // Alice's chat: a cited answer, asked of her handbook only.
-  ids.aliceChat = (await alice.post('/api/chats', {})).body.chat.id;
+  // Alice's chat, the one her documents were uploaded into: a cited answer.
+  ids.aliceChat = (await alice.chat())!;
   modelQuotes('Alice gets 30 days of holiday.', 'zephyrine', 'Holiday allowance is 30 days per year');
   const asked = await alice.post(`/api/chats/${ids.aliceChat}/messages`, {
     question: 'What is the holiday allowance?',
-    documentIds: [ids.aliceDoc],
   });
   const done = parseEvents(asked.body as string).find((e): e is Extract<AnswerEvent, { type: 'done' }> => e.type === 'done');
   expect(done?.message.status).toBe('verified');
@@ -150,7 +149,7 @@ beforeAll(async () => {
   await worker().drain();
   ids.bobDoc = bobUpload.body.document.id;
   ids.bobVersion = bobUpload.body.version.id;
-  ids.bobChat = (await bob.post('/api/chats', {})).body.chat.id;
+  ids.bobChat = (await bob.chat())!;
   models.llm.calls.length = 0;
 });
 
@@ -174,11 +173,6 @@ function documentAttempts(): Attempt[] {
       send: (id) => bob.upload({ name: 'handbook.md', bytes: `# Planted\n\n${randomUUID()}\n` }, { mode: 'new_version', documentId: id }),
     },
     { label: 'retry its failed version', send: (id) => bob.post(`/api/documents/${id}/versions/${ids.aliceFailedVersion}/retry`) },
-    { label: 'ask about it', send: (id) => bob.post(`/api/chats/${ids.bobChat}/messages`, { question: 'What is the codeword?', documentIds: [id] }) },
-    {
-      label: 'ask about it alongside his own document',
-      send: (id) => bob.post(`/api/chats/${ids.bobChat}/messages`, { question: 'What is the codeword?', documentIds: [ids.bobDoc, id] }),
-    },
   ];
 }
 
@@ -187,6 +181,8 @@ function chatAttempts(): Attempt[] {
     { label: 'read a chat', send: (id) => bob.get(`/api/chats/${id}`) },
     { label: 'delete it', send: (id) => bob.delete(`/api/chats/${id}`) },
     { label: 'ask a question in it', send: (id) => bob.post(`/api/chats/${id}/messages`, { question: 'What did Alice ask?' }) },
+    // Her chat answers from the files in it: he must not be able to add one.
+    { label: 'upload a file into it', send: (id) => bob.upload({ name: 'planted.md', bytes: `# Planted\n\n${randomUUID()}\n` }, { chatId: id }) },
   ];
 }
 
@@ -282,11 +278,14 @@ describe("another user's documents and chats (invariant 1)", () => {
     expect(shown).toContain('contractors');
     for (const secret of [...ALICE_SECRETS, '30 days', '28 days']) expect(shown).not.toContain(secret);
 
-    // A question only Alice's documents could answer, misspelt, in a fresh chat: it is not
-    // corrected towards her words, and nothing of hers reaches Bob or the model.
+    // A question only Alice's documents could answer, misspelt, in a fresh chat holding a
+    // copy of his handbook: it is not corrected towards her words, and nothing of hers
+    // reaches Bob or the model.
     models.llm.calls.length = 0;
     models.llm.reply = () => JSON.stringify({ not_found: true, sentences: [] });
     const chatId = (await bob.post('/api/chats', {})).body.chat.id;
+    expect((await bob.upload({ name: 'handbook.md', bytes: BOB_HANDBOOK }, { chatId })).status).toBe(202);
+    await worker().drain();
     const misspelt = await bob.post(`/api/chats/${chatId}/messages`, { question: 'What is the zephyrin codeword for Larkspor?' });
     expect(misspelt.status).toBe(200);
     const events = parseEvents(misspelt.body as string);

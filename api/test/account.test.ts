@@ -60,10 +60,11 @@ async function userWithData() {
     },
     { concurrency: 1, logger: createLogger('silent') },
   ).drain();
-  const chat = await client.post('/api/chats', {});
+  // The chat the document was uploaded into.
+  const chatId = await client.chat();
   models.llm.reply = () =>
     JSON.stringify({ sentences: [{ text: 'Employees get 25 days.', citations: [{ source: 1, quote: 'receives 25 days of paid holiday' }] }] });
-  const asked = await client.post(`/api/chats/${chat.body.chat.id}/messages`, { question: 'How many days of paid holiday do employees get?' });
+  const asked = await client.post(`/api/chats/${chatId}/messages`, { question: 'How many days of paid holiday do employees get?' });
   expect(asked.body).toContain('"status":"verified"');
   return { client, userId, email, documentId: upload.body.document.id as string, versionId: upload.body.version.id as string };
 }

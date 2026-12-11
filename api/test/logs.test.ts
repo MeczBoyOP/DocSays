@@ -73,9 +73,8 @@ describe('logs', () => {
 
     // A question answered from the document, then one whose model call fails with an
     // error that quotes the document.
-    const chat = await client.post('/api/chats', {});
-    expect(chat.status).toBe(201);
-    const chatId = chat.body.chat.id as string;
+    // Asked in the chat the documents were uploaded into.
+    const chatId = (await client.chat())!;
     models.llm.reply = () =>
       JSON.stringify({ sentences: [{ text: 'ANSWER-MARKER: the merger is with Initech.', citations: [{ source: 1, quote: 'the secret merger is with Initech' }] }] });
     const asked = await client.post(`/api/chats/${chatId}/messages`, { question: 'QUESTION-MARKER who is the secret merger with?' });

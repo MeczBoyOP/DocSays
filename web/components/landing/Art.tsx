@@ -70,7 +70,7 @@ export function SourceExcerpt({ className = "" }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`light-scope relative w-full max-w-104 rounded-md bg-white px-7 pb-5 pt-4 text-ink shadow-[0_1px_0_var(--color-paper-edge),0_1.5rem_3rem_-1.75rem_rgba(23,23,28,0.45)] sm:px-9 ${className}`}
+      className={`light-scope relative w-full max-w-104 rounded-md bg-sheet px-7 pb-5 pt-4 text-ink shadow-[0_1px_0_var(--sheet-edge),0_1.5rem_3rem_-1.75rem_rgba(23,23,28,0.45)] sm:px-9 ${className}`}
     >
       <div className="flex items-baseline justify-between gap-3 border-b border-ink/15 pb-2 text-art-10 text-muted">
         <span>{SOURCE}</span>
@@ -88,7 +88,7 @@ export function HandbookPage({ className = "" }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`light-scope relative w-full max-w-116 rounded-md bg-white px-7 pb-0 pt-6 text-ink shadow-[0_1px_0_var(--color-paper-edge),0_1.5rem_3rem_-1.75rem_rgba(23,23,28,0.45)] sm:px-9 sm:pt-8 ${className}`}
+      className={`light-scope relative w-full max-w-116 rounded-md bg-sheet px-7 pb-0 pt-6 text-ink shadow-[0_1px_0_var(--sheet-edge),0_1.5rem_3rem_-1.75rem_rgba(23,23,28,0.45)] sm:px-9 sm:pt-8 ${className}`}
     >
       <div className="flex items-baseline justify-between border-b border-ink/15 pb-2 text-art-10 text-muted">
         <span>Harbour &amp; Finch staff handbook, 2026 edition</span>
@@ -128,7 +128,7 @@ export function AnswerCard({ className = "" }: { className?: string }) {
       aria-hidden="true"
       className={`w-full max-w-100 rounded-card border border-line bg-paper p-4 text-art-13.5 shadow-[0_1.375rem_3.125rem_-1.875rem_rgba(23,23,28,0.55)] sm:p-5 ${className}`}
     >
-      <p className="ml-auto w-fit max-w-[85%] rounded-[0.875em] rounded-br-[0.25em] bg-ink px-3.5 py-2 text-paper">
+      <p className="ml-auto w-fit max-w-[85%] rounded-md bg-ink px-3.5 py-2 text-paper">
         How much leave do I get after four years here?
       </p>
       <p className="mt-4 leading-relaxed text-ink">
@@ -152,7 +152,7 @@ export function AnswerCard({ className = "" }: { className?: string }) {
 export function NotFoundFragment() {
   return (
     <div aria-hidden="true" className="flex w-full flex-col gap-3 text-art-13.5">
-      <p className="ml-auto w-fit max-w-[85%] rounded-[0.875em] rounded-br-[0.25em] bg-ink px-3.5 py-2 text-paper">
+      <p className="ml-auto w-fit max-w-[85%] rounded-md bg-ink px-3.5 py-2 text-paper">
         Can I work from another country for a month?
       </p>
       <div className="flex flex-col gap-1.5 rounded-card border border-dashed border-ink/25 bg-paper px-4 py-3.5">

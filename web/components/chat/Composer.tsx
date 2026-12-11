@@ -1,96 +1,8 @@
 "use client";
 
-import { QUESTION_MAX_LENGTH, type DocumentView } from "@docsays/shared";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import { QUESTION_MAX_LENGTH } from "@docsays/shared";
+import { useId, type FormEvent, type KeyboardEvent, type Ref } from "react";
 import { Button } from "../ui";
-
-/** Choose which documents a question searches. Empty selection means all of them. */
-function ScopePicker({
-  documents,
-  scope,
-  onChange,
-}: {
-  documents: DocumentView[];
-  scope: string[];
-  onChange: (scope: string[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const searchable = documents.filter((d) => d.current !== null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const label =
-    scope.length === 0
-      ? "All documents"
-      : scope.length === 1
-        ? (searchable.find((d) => d.id === scope[0])?.name ?? "1 document")
-        : `${scope.length} documents`;
-
-  function toggle(id: string) {
-    onChange(scope.includes(id) ? scope.filter((s) => s !== id) : [...scope, id]);
-  }
-
-  return (
-    <div ref={root} className="relative">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)}
-        className="inline-flex min-h-9 max-w-[16rem] items-center gap-1.5 rounded-pill border border-line bg-paper px-3 text-xs font-semibold hover:border-ink"
-      >
-        <span className="text-muted">Search in:</span>
-        <span className="truncate">{label}</span>
-        <span aria-hidden="true">▾</span>
-      </button>
-      {open ? (
-        <div
-          id={panelId}
-          className="absolute bottom-full left-0 z-30 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-card border border-line bg-paper p-3 shadow-xl"
-        >
-          <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-            <legend className="mb-2 text-sm font-semibold">Which documents should this question search?</legend>
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-input px-2 text-sm hover:bg-cream">
-              <input type="checkbox" checked={scope.length === 0} onChange={() => onChange([])} className="size-4 accent-brand" />
-              All documents
-            </label>
-            {searchable.map((document) => (
-              <label
-                key={document.id}
-                className="flex min-h-9 cursor-pointer items-center gap-2 rounded-input px-2 text-sm hover:bg-cream"
-              >
-                <input
-                  type="checkbox"
-                  checked={scope.includes(document.id)}
-                  onChange={() => toggle(document.id)}
-                  className="size-4 shrink-0 accent-brand"
-                />
-                <span className="truncate">{document.name}</span>
-              </label>
-            ))}
-            {searchable.length === 0 ? <p className="px-2 text-sm text-muted">No document is ready yet.</p> : null}
-          </fieldset>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 export function Composer({
   draft,
@@ -98,9 +10,7 @@ export function Composer({
   onSubmit,
   busy,
   onStop,
-  documents,
-  scope,
-  onScope,
+  onAttach,
   inputRef,
 }: {
   draft: string;
@@ -108,9 +18,8 @@ export function Composer({
   onSubmit: (question: string) => void;
   busy: boolean;
   onStop: () => void;
-  documents: DocumentView[];
-  scope: string[];
-  onScope: (scope: string[]) => void;
+  /** Opens the file picker: files added here go into this chat. */
+  onAttach: () => void;
   inputRef?: Ref<HTMLTextAreaElement>;
 }) {
   const hintId = useId();
@@ -133,7 +42,7 @@ export function Composer({
   return (
     <form
       onSubmit={submit}
-      className="flex flex-col gap-2 rounded-panel border border-line bg-paper p-3 shadow-[0_0.75rem_2rem_-1rem_rgb(20_24_80/0.35)] focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 dark:bg-cream dark:shadow-[0_1rem_2.5rem_-1rem_rgb(0_0_0/0.7)]"
+      className="flex flex-col gap-1 rounded-panel border border-line bg-paper px-3 pt-2.5 pb-2 shadow-[0_0.75rem_2rem_-1rem_rgb(10_30_24/0.3)] focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 dark:bg-cream dark:shadow-[0_1rem_2.5rem_-1rem_rgb(0_0_0/0.7)]"
     >
       <label htmlFor="question" className="sr-only">
         Your question
@@ -144,14 +53,23 @@ export function Composer({
         value={draft}
         onChange={(event) => onDraft(event.target.value)}
         onKeyDown={onKeyDown}
-        rows={2}
-        placeholder="Ask a question about your documents"
+        rows={1}
+        placeholder="Ask a question about this chat’s documents"
         aria-describedby={hintId}
         aria-invalid={tooLong || undefined}
-        className="max-h-48 min-h-12 resize-y rounded-input px-2 py-1.5 text-base outline-none placeholder:text-muted/70 focus-visible:outline-none"
+        className="field-sizing-content max-h-48 min-h-7 resize-none rounded-input px-1.5 py-1 text-base leading-6 outline-none placeholder:text-muted/70 focus-visible:outline-none"
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ScopePicker documents={documents} scope={scope} onChange={onScope} />
+        <button
+          type="button"
+          onClick={onAttach}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-pill px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-ink/6 hover:text-ink"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7" />
+          </svg>
+          Add files
+        </button>
         <div className="ml-auto flex items-center gap-3">
           {/* Touch keyboards have no Shift+Enter: the hint stays for screen readers only. */}
           <span
@@ -163,11 +81,11 @@ export function Composer({
               : "Enter to send · Shift+Enter for a new line"}
           </span>
           {busy ? (
-            <Button type="button" variant="secondary" className="min-h-10" onClick={onStop}>
+            <Button type="button" variant="secondary" className="min-h-9! px-4!" onClick={onStop}>
               Stop
             </Button>
           ) : (
-            <Button type="submit" className="min-h-10" disabled={!canSend}>
+            <Button type="submit" className="min-h-9! px-4!" disabled={!canSend}>
               Ask
             </Button>
           )}

@@ -93,17 +93,16 @@ export function applyCorrections(question: string, corrections: Correction[]): s
 }
 
 /**
- * Corrects a question against the user's current documents (all of them, or the chosen
- * ones). Returns the text to search with and what was changed; nothing changes when every
- * word is known or nothing is close enough.
+ * Corrects a question against the current documents of one chat. Returns the text to
+ * search with and what was changed; nothing changes when every word is known or nothing
+ * is close enough.
  */
 export async function correctQuestion(
   db: UserDb,
-  input: { question: string; documentIds: string[] | null },
+  input: { question: string; chatId: string },
 ): Promise<{ text: string; corrections: Correction[] }> {
   const words = wordsToCheck(input.question);
   if (words.length === 0) return { text: input.question, corrections: [] };
-  const scope = input.documentIds && input.documentIds.length > 0 ? input.documentIds : null;
 
   // Known in any form: "employees" when the documents say "employee" is not a typo.
   const known = await db.query<{ word: string }>(
@@ -111,9 +110,10 @@ export async function correctQuestion(
       WHERE EXISTS (
         SELECT 1 FROM version_terms t
          WHERE (t.term = q.word OR t.stem = term_stem(q.word))
-           AND EXISTS (SELECT 1 FROM documents d WHERE d.current_version_id = t.version_id)
-           AND ($2::uuid[] IS NULL OR t.document_id = ANY ($2::uuid[])))`,
-    [words, scope],
+           AND EXISTS (SELECT 1 FROM documents d
+                        WHERE d.current_version_id = t.version_id
+                          AND d.chat_id = $2::uuid))`,
+    [words, input.chatId],
   );
   const knownSet = new Set(known.rows.map((r) => r.word));
   const unknown = words.filter((w) => !knownSet.has(w));
@@ -126,12 +126,13 @@ export async function correctQuestion(
         SELECT t.term, max(similarity(t.term, w.word)) AS similarity
           FROM version_terms t
          WHERE t.term % w.word
-           AND EXISTS (SELECT 1 FROM documents d WHERE d.current_version_id = t.version_id)
-           AND ($2::uuid[] IS NULL OR t.document_id = ANY ($2::uuid[]))
+           AND EXISTS (SELECT 1 FROM documents d
+                        WHERE d.current_version_id = t.version_id
+                          AND d.chat_id = $2::uuid)
          GROUP BY t.term
          ORDER BY 2 DESC, t.term
          LIMIT ${CANDIDATES}) AS best`,
-    [unknown, scope],
+    [unknown, input.chatId],
   );
   const byWord = new Map<string, { term: string; similarity: number }[]>();
   for (const row of rows) {

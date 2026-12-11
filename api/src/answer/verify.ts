@@ -295,7 +295,28 @@ export function supportedNumbers(checked: { quote: string; heading: string | nul
   return new Set(checked.flatMap((k) => [...numbersIn(k.quote), ...(k.heading ? numbersIn(k.heading) : [])]));
 }
 
-export function verifyDraft(draft: Draft, sources: Source[]): VerifiedAnswer {
+const YEAR = /^(19|20)\d\d$/;
+
+/**
+ * Years a sentence may state without quoting them: a year the question itself names ("in
+ * 2025"), when every cited passage mentions it and no quote names a different year. The
+ * model often repeats the question's year beside a figure quoted from prose that does not
+ * restate it ("Revenue grew to £602.7m"). Quoting the 2024 row and calling it 2025 still
+ * fails: that quote names 2024.
+ */
+function contextYears(question: string, kept: { source: Source; quote: string }[]): Set<string> {
+  const quoted = new Set(kept.flatMap((k) => numbersIn(k.quote)).filter((n) => YEAR.test(n)));
+  const asked = numbersIn(question).filter((n) => YEAR.test(n));
+  return new Set(
+    asked.filter(
+      (year) =>
+        [...quoted].every((other) => other === year) && kept.every((k) => numbersIn(k.source.content).includes(year)),
+    ),
+  );
+}
+
+/** `question`: what the user asked (as searched); only years it names are ever taken from it. */
+export function verifyDraft(draft: Draft, sources: Source[], question = ''): VerifiedAnswer {
   const byId = new Map(sources.map((source) => [source.id, source]));
   const citations: VerifiedCitation[] = [];
   const citationKey = new Map<string, number>();
@@ -319,8 +340,13 @@ export function verifyDraft(draft: Draft, sources: Source[]): VerifiedAnswer {
       }
       kept.push({ source, quote: check.quote, heading: check.heading });
     }
-    // Every number the sentence states must be in what it quotes.
+    // Every number the sentence states must be in what it quotes, the question's own year
+    // (see contextYears) or the cited document's name.
     const supported = supportedNumbers(kept);
+    if (kept.length > 0) for (const year of contextYears(question, kept)) supported.add(year);
+    // Naming the cited document is not a claim: "NIST SP 800-53 Rev 5 says..." may repeat
+    // the numbers in its name.
+    for (const { source } of kept) for (const n of numbersIn(source.documentName)) supported.add(n);
     const numbersSupported = numbersIn(text).every((number) => supported.has(number));
     if (kept.length === 0 || !numbersSupported) {
       removedSentences += 1;

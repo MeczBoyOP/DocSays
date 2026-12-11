@@ -160,10 +160,33 @@ export class TestClient {
     return this.request('DELETE', path);
   }
 
-  /** Multipart upload, as the browser sends it. */
-  upload(file: { name: string; bytes: Buffer | string; type?: string }, fields: Record<string, string> = {}) {
+  private defaultChat: string | null = null;
+
+  /**
+   * This client's own chat, made on first use: documents live in a chat, so an upload
+   * that names none goes here. Null when no chat can be made (signed out).
+   */
+  async chat(): Promise<string | null> {
+    if (this.defaultChat) return this.defaultChat;
+    const response = await this.post('/api/chats', {});
+    if (response.status !== 201) return null;
+    this.defaultChat = response.body.chat.id as string;
+    return this.defaultChat;
+  }
+
+  /**
+   * Multipart upload, as the browser sends it. A new document goes into `fields.chatId`,
+   * else into this client's own chat (pass chatId: '' to send none at all).
+   */
+  async upload(file: { name: string; bytes: Buffer | string; type?: string }, fields: Record<string, string> = {}) {
+    const all = { ...fields };
+    if (all.mode !== 'new_version' && all.chatId === undefined) {
+      const chatId = await this.chat();
+      if (chatId) all.chatId = chatId;
+    }
+    if (all.chatId === '') delete all.chatId;
     const form = new FormData();
-    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    for (const [key, value] of Object.entries(all)) form.append(key, value);
     const bytes = typeof file.bytes === 'string' ? Buffer.from(file.bytes, 'utf8') : file.bytes;
     form.append('file', new Blob([new Uint8Array(bytes)], { type: file.type ?? 'application/octet-stream' }), file.name);
     return this.request('POST', '/api/documents', { form });

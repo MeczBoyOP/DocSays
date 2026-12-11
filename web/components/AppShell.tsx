@@ -102,14 +102,14 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
   );
 }
 
-/** The current page: a glowing gradient pill with a lit bar on its left and a dot on its right. */
-const activeItem =
-  "bg-brand-gradient text-white shadow-[0_0.625rem_1.5rem_-0.5rem_rgb(123_53_232/0.7)] ring-1 ring-white/15";
+/**
+ * The current page: a quiet brand tint with a hairline ring, the label in full ink and the
+ * icon in the brand colour, marked by a short solid bar on its left. The same language as
+ * the current chat below it, so the sidebar has one way of saying "you are here".
+ */
+const activeItem = "bg-brand/12 font-semibold text-ink ring-1 ring-brand/20 [&>svg]:text-brand";
 const ActiveBar = () => (
-  <span
-    aria-hidden="true"
-    className="absolute top-1/2 -left-1.5 h-6 w-1 -translate-y-1/2 rounded-full bg-violet shadow-[0_0_0.75rem_rgb(123_53_232/0.95)] dark:bg-[#c7b6ff]"
-  />
+  <span aria-hidden="true" className="absolute top-1/2 -left-1.5 h-5 w-1 -translate-y-1/2 rounded-full bg-brand" />
 );
 
 const NAV: { section: Section; href: string; label: string; icon: (props: { className?: string }) => ReactNode }[] = [
@@ -385,8 +385,8 @@ function Frame({ email, children }: { email: string; children: ReactNode }) {
         {toDelete ? (
           <>
             <p className="text-sm text-muted">
-              <strong className="text-ink">“{toDelete.title}”</strong> and all its questions and answers will be deleted.
-              Your documents are not affected.
+              <strong className="text-ink">“{toDelete.title}”</strong> will be deleted for good: its questions and
+              answers, and the documents uploaded into it, with everything read from them. This cannot be undone.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" disabled={deleting} onClick={() => setToDelete(null)}>
@@ -496,9 +496,6 @@ function Sidebar({
                   {current ? <ActiveBar /> : null}
                   <ItemIcon />
                   {collapsed ? null : item.label}
-                  {current && !collapsed ? (
-                    <span aria-hidden="true" className="ml-auto size-1.5 rounded-full bg-white shadow-[0_0_0.5rem_white]" />
-                  ) : null}
                 </Link>
               </li>
             );

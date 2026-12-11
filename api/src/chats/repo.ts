@@ -42,17 +42,17 @@ export async function getChat(db: UserDb, chatId: string): Promise<ChatView | nu
   return rows[0] ? toChatView(rows[0]) : null;
 }
 
+/**
+ * Deletes a chat with its messages and its documents (and, by cascade, everything taken
+ * from them). The documents go first, one statement before the chat, so the redaction
+ * trigger runs while the messages still exist rather than inside the chat's cascade.
+ */
 export async function deleteChat(db: UserDb, chatId: string): Promise<boolean> {
-  const { rowCount } = await db.query('DELETE FROM chats WHERE id = $1', [chatId]);
-  return rowCount === 1;
-}
-
-/** Ids from `documentIds` that are not the user's documents. */
-export async function unknownDocuments(db: UserDb, documentIds: string[]): Promise<string[]> {
-  if (documentIds.length === 0) return [];
-  const { rows } = await db.query<{ id: string }>('SELECT id FROM documents WHERE id = ANY ($1::uuid[])', [documentIds]);
-  const known = new Set(rows.map((row) => row.id));
-  return documentIds.filter((id) => !known.has(id));
+  const { rowCount } = await db.query('SELECT 1 FROM chats WHERE id = $1 FOR UPDATE', [chatId]);
+  if (rowCount !== 1) return false;
+  await db.query('DELETE FROM documents WHERE chat_id = $1', [chatId]);
+  await db.query('DELETE FROM chats WHERE id = $1', [chatId]);
+  return true;
 }
 
 interface MessageRow {
@@ -62,7 +62,6 @@ interface MessageRow {
   status: AnswerStatus | null;
   sentences: unknown;
   standalone_question: string | null;
-  document_ids: string[];
   created_at: Date;
 }
 
@@ -123,12 +122,11 @@ function toMessageView(row: MessageRow, citations: CitationView[]): MessageView 
     sentences,
     citations,
     standaloneQuestion: row.standalone_question,
-    documentIds: row.document_ids,
     createdAt: row.created_at.toISOString(),
   };
 }
 
-const MESSAGE_COLUMNS = 'id, role, content, status, sentences, standalone_question, document_ids, created_at';
+const MESSAGE_COLUMNS = 'id, role, content, status, sentences, standalone_question, created_at';
 
 async function citationsFor(db: UserDb, messageIds: string[]): Promise<Map<string, CitationView[]>> {
   const out = new Map<string, CitationView[]>();
@@ -188,11 +186,11 @@ export async function recentTurns(
 
 export async function insertUserMessage(
   db: UserDb,
-  input: { chatId: string; question: string; documentIds: string[] },
+  input: { chatId: string; question: string },
 ): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO messages (user_id, chat_id, role, content, document_ids) VALUES ($1, $2, 'user', $3, $4::uuid[]) RETURNING id`,
-    [db.userId, input.chatId, input.question, input.documentIds],
+    `INSERT INTO messages (user_id, chat_id, role, content) VALUES ($1, $2, 'user', $3) RETURNING id`,
+    [db.userId, input.chatId, input.question],
   );
   // The first question names the chat.
   await db.query(
@@ -222,13 +220,12 @@ export async function insertAssistantMessage(
     content: string;
     sentences: AnswerSentence[];
     citations: VerifiedCitation[];
-    documentIds: string[];
   },
 ): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO messages (user_id, chat_id, role, content, status, sentences, document_ids)
-     VALUES ($1, $2, 'assistant', $3, $4, $5::jsonb, $6::uuid[]) RETURNING id`,
-    [db.userId, input.chatId, input.content, input.status, JSON.stringify(input.sentences), input.documentIds],
+    `INSERT INTO messages (user_id, chat_id, role, content, status, sentences)
+     VALUES ($1, $2, 'assistant', $3, $4, $5::jsonb) RETURNING id`,
+    [db.userId, input.chatId, input.content, input.status, JSON.stringify(input.sentences)],
   );
   const messageId = rows[0]!.id;
   for (const citation of input.citations) {

@@ -248,3 +248,36 @@ Guessing logins on a machine is not mine to do, even the owner's.
 whose deploy scripts showed the real pattern: the owner runs a setup script as root once,
 and after that only a forced-command key can deploy (DECISIONS D55). Nothing logs in from
 here.
+
+## 24. Read a ref while rendering the login form
+
+**Wrong:** moving the login and sign-up form to react-hook-form, I built the submit handler
+during render (`const onSubmit = handleSubmit(..., () => { focusFirstInvalid.current = true })`).
+React's compiler rules forbid touching a ref during render, because the result can go stale.
+**Caught by:** `eslint` (`react-hooks/refs`), run before checking the form in a browser.
+**Fix:** the handler is now built inside the submit event, so the ref is only written while
+handling that event. Rechecked in the browser: empty submit, fixing a field, and a short
+sign-up password all show the right errors and move focus to the first invalid field.
+
+## 25. Fixed the wrong stage when a suggested question said "not found"
+
+**Wrong:** the owner clicked a suggested question ("What is the purpose of NIST SP 800-53
+Rev 5?") and got "I couldn't find this in your documents". I assumed the search had
+missed, and made a clicked suggestion always send the three opening passages that ranked
+best for it. That passed its test but did not fix the problem.
+**Caught by:** replaying the real requests against a second API instance and reading its
+logs. They carry only counts, and the counts were enough: relevance scores near 0.99,
+`removedSentences` 1 or 2. The search was fine. Two later stages were dropping the answer:
+- The number check removed correct sentences that repeated the question's year or the
+  document's own name. "Revenue grew to £602.7m in 2025" quotes no "2025". "NIST SP
+  800-53 Rev 5 provides..." quotes no 800, 53 or 5.
+- For NIST, my top-three pick ranked two acknowledgement pages above the abstract, so
+  the model was never shown the answer and said "not found" itself.
+**Fix:**
+- The number check accepts the question's year only when every cited passage mentions
+  it and no quote names a different year. It accepts numbers from the cited document's
+  name.
+- A suggestion is now stored with the passage that answers it, found by the same quote
+  check, and that passage is always sent when the suggestion is asked.
+- Rechecked live: all 5 NIST suggestions and all 5 annual-report suggestions verified.
+  Before, the revenue question gave 1 of 3 runs "not found" and 2 partly verified.

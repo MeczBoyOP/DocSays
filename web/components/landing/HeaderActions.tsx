@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useSession } from "@/lib/session";
 import { ThemeToggle } from "../ThemeToggle";
 
-const pill =
-  "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-pill px-3.5 text-sm font-semibold transition-colors sm:px-5";
+const pillBase =
+  "inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3.5 text-sm font-semibold sm:px-5";
 
 /**
  * The landing page stays static; only these links know about the session. Someone already
  * signed in gets a way back to their documents instead of a sign-up button.
  */
-export function HeaderActions() {
+export function HeaderActions({ compact = false }: { compact?: boolean }) {
   const { session } = useSession();
+  // Shrinks with the bar once the page scrolls.
+  const pill = `${pillBase} transition-[min-height,background-color,color] duration-500 ${compact ? "min-h-10" : "min-h-11"}`;
   return (
     <div className="flex items-center gap-1 sm:gap-2">
       <ThemeToggle />

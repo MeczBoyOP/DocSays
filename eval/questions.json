@@ -9,6 +9,7 @@
     { "id": "text-customers", "category": "text", "question": "How many business customers does Harbour & Finch serve?", "document": "annual-report-2025.pdf", "mustInclude": [["3,400", "3400"]], "evidence": ["3,400"] },
     { "id": "text-evpilot", "category": "text", "question": "Where is the electric van pilot running, and how many vans are in it?", "document": "annual-report-2025.pdf", "mustInclude": [["Leeds"], ["40"]], "evidence": ["Leeds"] },
 
+    { "id": "table-five-year", "category": "table", "question": "What was the company’s revenue and operating profit in 2025?", "document": "annual-report-2025.pdf", "mustInclude": [["602.7"], ["43.6"]], "mustNotInclude": ["568.2"], "evidence": ["602.7"] },
     { "id": "table-nordics", "category": "table", "question": "What was revenue in the Nordics region in 2025?", "document": "annual-report-2025.pdf", "mustInclude": [["48.6"]], "mustNotInclude": ["41.9"], "evidence": ["48.6"] },
     { "id": "table-custops", "category": "table", "question": "How many people worked in Customer Operations at the end of 2025?", "document": "annual-report-2025.pdf", "mustInclude": [["612"]], "mustNotInclude": ["588"], "evidence": ["612"] },
     { "id": "table-reefers", "category": "table", "question": "How many refrigerated trailers are in the fleet?", "document": "annual-report-2025.pdf", "mustInclude": [["138"]], "evidence": ["138"] },

@@ -4,26 +4,53 @@
    the root layout (the visitor's choice, or their system setting). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens. The palette comes from the DocSays logo: navy ink for "Doc", violet for
-   "Says", the indigo speech bubble, the lavender lines on the page, and the violet-to-blue
-   sweep of the dark-mode logo. Type pairing and large rounding echo the ViralLens site.
+/* Design tokens. The palette is the Hostrix one: emerald, teal and cyan on near-neutral
+   greys with a faint green tint. Type pairing and large rounding echo the ViralLens site.
    Colours that change with the theme are variables, set below for light and dark. */
 @theme {
-  --color-indigo: #3b22c9;
-  --color-violet: #7b35e8;
-  --color-azure: #0a78f5;
-  --color-lavender: #9887dc;
+  --color-emerald: #10b981;
+  --color-teal: #14b8a6;
+  --color-cyan: #06b6d4;
   /* Not a brand colour: marks warnings (an unverified sentence, an injected instruction). */
   --color-coral: #f9603f;
-  /* Highlighter yellow: how a quote looks marked on the page it came from. */
-  --color-marker: #ffef5c;
-  --color-paper-edge: #e7e2d6;
 
   /* Everything is sized in rem, so the whole interface follows the reader's text size. */
-  --radius-input: 0.75rem;
-  --radius-card: 1rem;
-  --radius-panel: 2rem;
-  --radius-pill: 999rem;
+  /* One corner for the whole site: Tailwind's rounded-md (0.375rem), as on Astrylx. The
+     names stay so each use still says what it is; circles use rounded-full instead. */
+  --radius-input: 0.375rem;
+  --radius-card: 0.375rem;
+  --radius-panel: 0.375rem;
+  --radius-pill: 0.375rem;
+
+  /* The closing panel's slow glows and its pulsing label dot. */
+  --animate-drift: drift 26s ease-in-out infinite;
+  --animate-drift-slow: drift 40s ease-in-out infinite reverse;
+  --animate-pulse-ring: pulse-ring 3.2s ease-out infinite;
+  @keyframes drift {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    33% {
+      transform: translate3d(4%, -6%, 0) scale(1.1);
+    }
+    66% {
+      transform: translate3d(-4%, 5%, 0) scale(0.95);
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      transform: scale(0.9);
+      opacity: 0.6;
+    }
+    70% {
+      transform: scale(1.7);
+      opacity: 0;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 
   /* The phone menu drawer slides in from the left. */
   --animate-drawer-in: drawer-in 220ms cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -45,48 +72,49 @@
 
 :root,
 .light-scope {
-  --ink: #0c1029;
-  --muted: #565a74;
+  --ink: oklch(0.2 0.015 165);
+  --muted: oklch(0.47 0.015 165);
   --paper: #ffffff;
-  --cream: #f5f3fe;
-  --line: #dddbeb;
-  --brand: #5019b0;
-  --brand-deep: #36128a;
+  --cream: oklch(0.975 0.004 165);
+  --line: oklch(0.915 0.006 165);
+  /* Emerald 700: the brand as text and fills on white (5.5:1 against white). */
+  --brand: #047857;
+  --brand-deep: #065f46;
   --on-brand: #ffffff;
-  --danger: #b42318;
-  --success: #0b6b43;
+  --danger: oklch(0.577 0.215 18);
+  --success: #047857;
   /* Gradient surfaces. */
-  --desk-a: #e8e5ff;
-  --desk-b: #efe4ff;
-  --desk-c: #dfeaff;
-  --desk-base: #f6f5ff;
-  --tint-a: #f2f0ff;
-  --tint-b: #f6efff;
-  --tint-c: #edf3ff;
+  --desk-a: #dcf5ea;
+  --desk-b: #d9f3ef;
+  --desk-c: #d8f1f7;
+  --desk-base: #f3faf7;
+  --tint-a: #eef9f4;
+  --tint-b: #ecf8f6;
+  --tint-c: #ebf7fa;
   --glow: 1;
   /* The brightest point of the band that sweeps a "working" label. */
-  --shimmer-peak: #9d7bff;
+  --shimmer-peak: #10b981;
   color-scheme: light;
 }
 
 .dark {
-  --ink: #eeedf8;
-  --muted: #a3a5c2;
-  --paper: #0a0c20;
-  --cream: #141735;
-  --line: #272a4e;
-  --brand: #a88cff;
-  --brand-deep: #c7b6ff;
-  --on-brand: #0a0c20;
-  --danger: #ff8a7a;
-  --success: #4fd69a;
-  --desk-a: #1c1f5c;
-  --desk-b: #2a1857;
-  --desk-c: #0e2a5c;
-  --desk-base: #11132e;
-  --tint-a: #15173d;
-  --tint-b: #1b1640;
-  --tint-c: #0f1d3f;
+  --ink: oklch(0.95 0.006 165);
+  --muted: oklch(0.7 0.012 165);
+  --paper: oklch(0.155 0.008 165);
+  --cream: oklch(0.215 0.012 160);
+  --line: oklch(0.27 0.012 165);
+  --brand: #34d399;
+  --brand-deep: #6ee7b7;
+  --on-brand: oklch(0.18 0.035 168);
+  --danger: oklch(0.7 0.18 16);
+  --success: #34d399;
+  --desk-a: #0f3127;
+  --desk-b: #0c2f2c;
+  --desk-c: #0b2a34;
+  --desk-base: #0f1613;
+  --tint-a: #111f1a;
+  --tint-b: #10201e;
+  --tint-c: #0f1d22;
   --glow: 1.6;
   --shimmer-peak: #ffffff;
   color-scheme: dark;
@@ -120,10 +148,13 @@ body {
   color: var(--ink);
 }
 
-/* One visible focus style everywhere, for keyboard users. */
-:focus-visible {
-  outline: 0.125rem solid var(--color-brand);
-  outline-offset: 0.125rem;
+/* One visible focus style everywhere, for keyboard users. In the base layer, so a component
+   that draws its own focus state (the question box) can switch it off with a utility. */
+@layer base {
+  :focus-visible {
+    outline: 0.125rem solid var(--color-brand);
+    outline-offset: 0.125rem;
+  }
 }
 
 /* Text inside a drawn picture: text-art-12 is 12/16 of the picture's unit. */
@@ -139,12 +170,12 @@ body {
 /* The hero picture beside the headline: as large as the width allows, and short enough
    that the whole first screen fits a laptop (40 units tall, the header and padding above). */
 @utility art-fit-screen {
-  --art: clamp(0.75rem, min(1.3vw, calc((100svh - 9rem) / 40)), 1rem);
+  --art: clamp(0.625rem, min(1.3vw, calc((100svh - 10.5rem) / 41)), 1rem);
 }
-/* Gradients, built only from the logo's violet, indigo and blue, running the way the
-   dark-mode logo does (violet into blue). Dark enough at every stop for white text. */
+/* The Hostrix sweep, emerald through teal into cyan, taken down to the 700 shades so every
+   stop holds white text at 5:1 or better. */
 @utility bg-brand-gradient {
-  background-image: linear-gradient(115deg, #5a1bb8 0%, #3b22c9 50%, #1557e0 100%);
+  background-image: linear-gradient(115deg, #047857 0%, #0f766e 50%, #0e7490 100%);
   background-size: 160% 100%;
   background-position: 0% 50%;
   transition: background-position 300ms ease;
@@ -156,41 +187,14 @@ body {
 /* A soft wash of light behind the top of the landing page. */
 @utility hero-glow {
   background:
-    radial-gradient(42rem 26rem at 12% 8%, rgb(123 53 232 / calc(0.18 * var(--glow))), transparent 70%),
-    radial-gradient(36rem 24rem at 88% 18%, rgb(59 34 201 / calc(0.16 * var(--glow))), transparent 70%),
-    radial-gradient(30rem 20rem at 70% 62%, rgb(10 120 245 / calc(0.13 * var(--glow))), transparent 70%);
+    radial-gradient(42rem 26rem at 12% 8%, rgb(16 185 129 / calc(0.18 * var(--glow))), transparent 70%),
+    radial-gradient(36rem 24rem at 88% 18%, rgb(20 184 166 / calc(0.16 * var(--glow))), transparent 70%),
+    radial-gradient(30rem 20rem at 70% 62%, rgb(6 182 212 / calc(0.13 * var(--glow))), transparent 70%);
 }
 
-/* The landing page's sticky header: frosted glass with a hairline under it. Where the
-   browser can tie an animation to scrolling, it starts clear over the hero and frosts
-   over the first 5rem of scroll; elsewhere it is simply always frosted. */
-.header-shade {
-  background-color: color-mix(in oklab, var(--paper) 72%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
-  border-bottom: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
-}
-
-@supports (animation-timeline: scroll()) {
-  .header-shade {
-    animation: header-shade linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0 5rem;
-  }
-}
-
-@keyframes header-shade {
-  from {
-    background-color: transparent;
-    border-bottom-color: transparent;
-    -webkit-backdrop-filter: blur(0) saturate(1);
-    backdrop-filter: blur(0) saturate(1);
-  }
-}
-
-/* The Ask page's backdrop: one wide bloom of indigo light behind the lower middle, where
-   the question box sits, with violet and blue at its edges. Strong in the dark theme,
-   a pale wash in the light one; the colours come from the logo. */
+/* The Ask page's backdrop: one wide bloom of teal light behind the lower middle, where
+   the question box sits, with emerald and cyan at its edges. Strong in the dark theme,
+   a pale wash in the light one. */
 .chat-glow {
   background:
     radial-gradient(62% 58% at 50% 72%, var(--chat-glow-core), transparent 72%),
@@ -199,18 +203,18 @@ body {
 }
 :root,
 .light-scope {
-  --chat-glow-core: rgb(59 34 201 / 0.13);
-  --chat-glow-left: rgb(123 53 232 / 0.1);
-  --chat-glow-right: rgb(10 120 245 / 0.1);
+  --chat-glow-core: rgb(20 184 166 / 0.13);
+  --chat-glow-left: rgb(16 185 129 / 0.1);
+  --chat-glow-right: rgb(6 182 212 / 0.1);
 }
 .dark {
-  --chat-glow-core: rgb(40 56 160 / 0.5);
-  --chat-glow-left: rgb(123 53 232 / 0.2);
-  --chat-glow-right: rgb(10 120 245 / 0.18);
+  --chat-glow-core: rgb(13 90 80 / 0.45);
+  --chat-glow-left: rgb(16 185 129 / 0.2);
+  --chat-glow-right: rgb(6 182 212 / 0.18);
 }
 
-/* The signed-in sidebar: a deep column of the logo's indigo that turns violet towards the
-   bottom, lit from the top corner and from below. A lavender version in the light theme. */
+/* The signed-in sidebar: a deep green-black column that turns teal towards the bottom, lit
+   from the top corner and from below. A pale mint version in the light theme. */
 .sidebar-surface {
   background:
     radial-gradient(90% 40% at 0% 0%, var(--side-glow-top), transparent 70%),
@@ -220,27 +224,39 @@ body {
 }
 :root,
 .light-scope {
-  --side-a: #f5f3ff;
-  --side-b: #efebff;
-  --side-c: #e8e1ff;
-  --side-glow-top: rgb(59 34 201 / 0.08);
-  --side-glow-bottom: rgb(123 53 232 / 0.16);
-  --side-edge: rgb(80 25 176 / 0.1);
-  --side-rule: rgb(80 25 176 / 0.14);
+  --side-a: #f5faf8;
+  --side-b: #eef8f4;
+  --side-c: #e3f4ee;
+  --side-glow-top: rgb(20 184 166 / 0.08);
+  --side-glow-bottom: rgb(16 185 129 / 0.16);
+  --side-edge: rgb(4 120 87 / 0.1);
+  --side-rule: rgb(4 120 87 / 0.14);
 }
 .dark {
-  --side-a: #0d0f2b;
-  --side-b: #141239;
-  --side-c: #1f1349;
-  --side-glow-top: rgb(59 34 201 / 0.28);
-  --side-glow-bottom: rgb(123 53 232 / 0.3);
-  --side-edge: rgb(168 140 255 / 0.1);
-  --side-rule: rgb(168 140 255 / 0.16);
+  --side-a: #0c1210;
+  --side-b: #0e1916;
+  --side-c: #10241f;
+  --side-glow-top: rgb(20 184 166 / 0.28);
+  --side-glow-bottom: rgb(16 185 129 / 0.3);
+  --side-edge: rgb(52 211 153 / 0.1);
+  --side-rule: rgb(52 211 153 / 0.16);
 }
 /* A slim scrollbar that only shows its thumb. */
-.side-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--side-rule) transparent;
+.side-scroll::-webkit-scrollbar {
+  width: 0.375rem;
+}
+.side-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.side-scroll::-webkit-scrollbar-thumb {
+  background: var(--side-rule);
+  border: 0;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .side-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--side-rule) transparent;
+  }
 }
 
 /* The surface the drawn documents lie on. */
@@ -256,28 +272,119 @@ body {
   background: linear-gradient(155deg, var(--tint-a) 0%, var(--tint-b) 55%, var(--tint-c) 100%);
 }
 
+/* A deep emerald-to-cyan card, for one of the promise cards. */
 @utility bg-cta {
   background:
-    radial-gradient(55% 85% at 100% 100%, rgb(10 120 245 / 0.55), transparent 65%),
-    radial-gradient(65% 90% at 0% 0%, rgb(136 56 232 / 0.6), transparent 60%),
-    linear-gradient(135deg, #2a0f86 0%, #3b22c9 55%, #4a17a6 100%);
+    radial-gradient(55% 85% at 100% 100%, rgb(6 182 212 / 0.45), transparent 65%),
+    radial-gradient(65% 90% at 0% 0%, rgb(16 185 129 / 0.45), transparent 60%),
+    linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #155e75 100%);
+}
+
+/* The closing panel (ClosingCta), after the Astrylx one: a green-black plate in both themes,
+   with film grain over it to stop the large blurred glows from banding. */
+.cta-plate {
+  background-color: #07110e;
+  box-shadow: 0 1.875rem 3.75rem -2.2rem rgb(6 78 59 / 0.7);
+}
+.cta-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.32;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+}
+/* The pool of light under the pointer; --px and --py are set by the component. */
+.cta-pointer-glow {
+  background: radial-gradient(32rem circle at var(--px, -9999px) var(--py, -9999px), rgb(16 185 129 / 0.2), transparent 62%);
+}
+/* A fine engineering grid for the dark plate. */
+@utility line-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 4.5rem 4.5rem;
+}
+/* A mote rises, glows and fades; each has its own delay and speed. */
+.cta-mote {
+  opacity: 0;
+  box-shadow: 0 0 0.375rem rgb(110 231 183 / 0.8);
+  animation: cta-mote 11s ease-in-out infinite;
+}
+@keyframes cta-mote {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  25%,
+  70% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0.75rem, -5rem, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta-mote,
+  .animate-drift,
+  .animate-drift-slow,
+  .animate-pulse-ring {
+    animation: none;
+  }
+  .cta-mote {
+    opacity: 0.4;
+  }
 }
 
 /* The landing page's one moment of motion: the quoted row is marked, as with a pen. */
 @keyframes marker-sweep {
   from {
-    background-size: 0% 100%;
+    background-size:
+      0% 100%,
+      0% 0.125rem;
   }
   to {
-    background-size: 100% 100%;
+    background-size:
+      100% 100%,
+      100% 0.125rem;
   }
+}
+
+/* The drawn paper pages and the highlighter on them. A mint wash in the brand's emerald
+   with a thin emerald stroke under it, not highlighter yellow, which glared on the dark
+   theme. On the dark theme the paper itself is dimmed a little too, so a white page is not
+   the brightest thing on a dark screen. */
+:root {
+  --sheet: #ffffff;
+  --sheet-edge: #e3e9e6;
+  --marker-fill: #d3f5e5;
+  --marker-line: #10b981;
+}
+.dark {
+  --sheet: #dfe6e2;
+  --sheet-edge: #c8d1cc;
+  --marker-fill: #b6e6cf;
+  --marker-line: #059669;
+}
+.bg-sheet {
+  background-color: var(--sheet);
 }
 
 /* Works on wrapped inline text and on table cells; --marker-delay staggers the stroke. */
 .marker {
-  background-image: linear-gradient(var(--color-marker), var(--color-marker));
+  background-image:
+    linear-gradient(var(--marker-fill), var(--marker-fill)),
+    linear-gradient(var(--marker-line), var(--marker-line));
   background-repeat: no-repeat;
-  background-size: 100% 100%;
+  background-position:
+    0 0,
+    0 100%;
+  background-size:
+    100% 100%,
+    100% 0.125rem;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   animation: marker-sweep 520ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
@@ -348,5 +455,180 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* The footer's big word (FooterWordmark), forming on a ten-second loop, as on Astrylx:
+     0–35%   outline draws on
+    30–48%   solid word fills in behind it
+    50–62%   outline fades
+    62–80%   word holds
+    80–92%   word fades out; then an empty beat before the next pass
+   The dash is in vw, like the type, and longer than any glyph's outline at every width. */
+.wordmark-stroke {
+  stroke-dasharray: 70vw;
+  stroke-dashoffset: 70vw;
+  animation: wordmark-stroke 10s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.wordmark-fill {
+  opacity: 0;
+  animation: wordmark-fill 10s ease-in-out infinite;
+}
+@keyframes wordmark-stroke {
+  0% {
+    stroke-dashoffset: 70vw;
+    opacity: 1;
+  }
+  35%,
+  50% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  62%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes wordmark-fill {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  48%,
+  80% {
+    opacity: 1;
+  }
+  92%,
+  100% {
+    opacity: 0;
+  }
+}
+/* No motion: just the finished word. */
+@media (prefers-reduced-motion: reduce) {
+  .wordmark-stroke {
+    animation: none;
+    opacity: 0;
+  }
+  .wordmark-fill {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Headings in the manner of the Astrylx site (RevealHeading): a deep brand ink rather than
+   black, and one phrase in the brand sweep. The light theme's sweep uses the 600 shades so
+   the phrase keeps 3:1 against white; the dark theme's uses the bright 400s. */
+.text-heading {
+  color: #052e25;
+}
+.dark .text-heading {
+  color: #ecfdf5;
+}
+.text-brand-sweep {
+  background-image: linear-gradient(100deg, #059669 0%, #0d9488 50%, #0891b2 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.dark .text-brand-sweep {
+  background-image: linear-gradient(100deg, #34d399 0%, #2dd4bf 50%, #22d3ee 100%);
+}
+
+/* The words rise into place one after another, each from behind its own clipped edge. Only
+   headings the script has armed (below the fold, motion allowed) are hidden first. */
+@keyframes reveal-word {
+  from {
+    opacity: 0;
+    transform: perspective(800px) translateY(65%) rotateX(-72deg);
+  }
+}
+.reveal-heading[data-armed]:not([data-seen]) .reveal-word {
+  opacity: 0;
+}
+.reveal-heading[data-seen] .reveal-word {
+  animation: reveal-word 1.05s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--word) * 0.055s) backwards;
+}
+
+/* The logo mark's fill (LogoMark): deeper in the light theme so it holds on white, brighter
+   in the dark one. */
+:root,
+.light-scope {
+  --mark-a: #059669;
+  --mark-b: #0e7490;
+}
+.dark {
+  --mark-a: #34d399;
+  --mark-b: #0891b2;
+}
+
+/* Theme switch: the page repaints as a circle spreading from the toggle (setThemeAnimated).
+   The default cross-fade would fight it, so both snapshots are pinned and only the clip
+   moves. */
+html[data-theme-transition]::view-transition-old(root),
+html[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Scrollbars everywhere: square (no rounding), a brand-green thumb on a track in the page's
+   own colour, following the theme. Chrome and Safari draw these ::-webkit-scrollbar rules
+   only while no standard scrollbar-color is set, so the standard properties are given to
+   Firefox alone, which draws square bars anyway. */
+:root {
+  --scroll-track: oklch(0.96 0.005 165);
+  --scroll-thumb: #10b981;
+  --scroll-thumb-hover: #059669;
+}
+.dark {
+  --scroll-track: oklch(0.17 0.009 165);
+  --scroll-thumb: #0f766e;
+  --scroll-thumb-hover: #14b8a6;
+}
+::-webkit-scrollbar {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 0.125rem solid var(--scroll-track);
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+::-webkit-scrollbar-corner {
+  background: var(--scroll-track);
+}
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+}
+
+/* Everything clickable shows the pointing hand. Tailwind v4 leaves buttons on the default
+   arrow, so this puts the hand back for buttons, links and the other controls; disabled
+   ones show that they can't be used. */
+@layer base {
+  button,
+  [role="button"],
+  [type="button"],
+  [type="submit"],
+  [type="reset"],
+  input[type="file"],
+  input[type="checkbox"],
+  input[type="radio"],
+  select,
+  summary,
+  label[for],
+  a[href] {
+    cursor: pointer;
+  }
+  :is(button, [role="button"], [type="button"], [type="submit"], [type="reset"], select):disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }

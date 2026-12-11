@@ -529,3 +529,143 @@ commit, migrations before the switch, health check and rollback).
   container (8 migrations, `docsays_app` with no superuser or BYPASSRLS, `/api/health`
   ok). Unchecked: Vercel's limits on request size and streaming through an external
   rewrite. Upload a large PDF once it is live.
+
+## Landing header like the Astrylx site (2026-12-11)
+
+- **A fixed header that condenses on scroll.** Transparent and full height over the hero,
+  then a floating frosted bar (shorter, smaller logo and buttons) after 24px of scroll,
+  as on astrylx.com. One element with transitions, not two headers swapped. The bar's
+  surface bleeds 1rem past the content column so the logo stays on the column in both
+  states. A spacer holds the unscrolled height, since a fixed header leaves the flow.
+  Replaces the scroll-timeline `header-shade` CSS. On phones the bar stays full width.
+- **The nav link for the section being read is lit**, with a dot under it, tracked by an
+  IntersectionObserver on the sections. Hovering shows the same dot.
+
+## Hostrix palette and the footer wordmark (2026-12-11)
+
+- **Palette moved from the logo's violet/indigo to the Hostrix emerald, teal and cyan**, on
+  near-neutral greys with a faint green tint (Hostrix's own oklch values). The brand
+  gradient uses the 700 shades (#047857, #0f766e, #0e7490), not Hostrix's bright 500s, so
+  the white text on every button keeps 5:1 contrast. Cost: success green and the brand
+  are now the same hue. The logo image is still purple until it is redrawn.
+- **The footer's big "DocSays" forms on a loop as on Astrylx** (outline draws on, word
+  fills, holds, fades). Still motion when the visitor asks for reduced motion.
+- **The closing panel follows the Astrylx one**: a green-black plate in both themes with a
+  line grid, grain, drifting emerald and cyan glows, rising motes and a pointer-following
+  light, all in CSS. No animation library added for it.
+- **Section numbers are large gradient numerals with the total ("01 /03")**, then a
+  hairline and the section name, so the page's order reads at a glance.
+- **The Privacy section keeps its 7/5 then 5/7 grid of four different surfaces**, and each
+  tile gains an icon, the mechanism that enforces the promise, and a faint watermark icon.
+  An equal four-card row was tried and rejected: the varied grid reads better.
+- **One corner radius for the whole site, rounded-md (0.375rem)**, as on Astrylx. The
+  input, card, panel and pill radius tokens all point at it; true circles stay round.
+- **"How it works" is two columns**: on the left the heading, lead and buttons, then the
+  photo card, which grows to whatever height the steps need so both columns end level; on
+  the right the five steps numbered 01 to 05. Shorter than a sticky full-height photo
+  beside a list. Until the photo exists (`STEPS_PHOTO` in `web/app/page.tsx`) the card
+  shows a dark gradient, never a broken image.
+- **Headings follow Astrylx**: a deep green ink instead of black, one phrase in {braces}
+  set in the brand sweep, and the words rising in one by one as the heading scrolls in
+  (`RevealHeading`). The words are in the server HTML; only headings below the fold are
+  hidden before their entrance, and reduced motion skips it. The light-theme sweep uses
+  the 600 shades so the phrase keeps 3:1 contrast on white.
+- **The logo is drawn in code, not two PNGs**: a document page whose foot becomes a speech
+  bubble's tail, with one marked line, beside "Doc" in the heading ink and "Says" in the
+  brand sweep. It follows the theme with no second image. The tab icon is the same mark as
+  an SVG that follows the system theme; the Apple touch icon is a PNG rendered from it.
+- **Theme changes spread from the toggle as a circle**, as on Astrylx, using a view
+  transition. Browsers without view transitions, and reduced motion, switch instantly.
+- **The footer word stands on the page's bottom edge**: its baseline is the footer's edge, so every letter rests on it and the y's tail is cut off.
+- **The Privacy tiles lost their faint corner watermark icons.**
+- **The highlighter is mint, not yellow**: an emerald wash with a thin emerald stroke under
+  it, matching the brand. The yellow glared on the dark theme. On the dark theme the drawn
+  paper pages are a dimmed off-white (`--sheet`) rather than pure white, for the same reason.
+- **Square, theme-coloured scrollbars everywhere**: an emerald (light) or teal (dark) thumb
+  on a track in the page colour, no rounding. Chrome and Safari get `::-webkit-scrollbar`
+  rules; only Firefox gets `scrollbar-color`, because Chrome stops drawing the custom
+  rules as soon as the standard property is set.
+- **Login and sign-up use react-hook-form with the shared Zod schemas as its resolver**
+  (`@hookform/resolvers/zod`), at the owner's request. It validates on submit, then as
+  each field changes. Server errors (a taken email, server-side validation) are set on the
+  same fields with `setError`. Focus still moves to the first invalid field after the error
+  is rendered, so a screen reader reads the error with it.
+- **Email and Password labels carry a small icon** (envelope, lock) in the brand colour,
+  through an optional `icon` on the shared `Field`.
+- **The sign-in panel uses the desk-at-dusk photo as its background**, always in the dark
+  style so its type reads on the photo in either theme, with a wash behind the headline
+  and the cards. The headline's last phrase is in the brand sweep, like the landing
+  headings.
+- **Every clickable control shows the pointer cursor** (one base rule in globals.css), and
+  disabled ones show not-allowed. Tailwind v4 no longer sets it on buttons.
+- **The login page links to sign-up again.** It was removed for a moment, then restored
+  at the owner's request.
+- **The sidebar's current page is marked quietly**: a faint brand tint, a hairline ring, the
+  icon in the brand colour and a short solid bar, the same as the current chat. It
+  replaces a glowing gradient pill with a lit bar and a white dot, which looked loud.
+
+## Each chat has its own documents (2026-12-11)
+
+- **A document belongs to the chat it was uploaded into, and a chat answers only from its
+  own documents.** The owner's call: "each chat only its own files". This replaces the
+  "Search in" picker, where any question could search all documents or a chosen few. Users
+  add files inside the chat, so asking them to pick documents again for each question was
+  an extra step that did nothing for them.
+- **Schema (migration 0009).**
+  - `documents.chat_id` references `chats (id, user_id)` with ON DELETE CASCADE. Like every
+    other child row, a document cannot sit in another user's chat.
+  - Deleting a chat deletes its documents. The existing cascades then remove their versions,
+    files, chunks, terms and jobs (invariant 5). `deleteChat` deletes the documents in their
+    own statement before it deletes the chat, so the redaction trigger runs while the
+    messages still exist.
+  - Documents from before this change have no chat. They stay listed on the Documents page
+    and can still be deleted, but no chat searches them.
+- **Search is limited to the chat in SQL, with no "all documents" mode left.** Both
+  searches, the spelling help and the opening passages filter on `d.chat_id = $chat`. A
+  chat with no documents finds nothing, so Gate 1 refuses without calling the model. The
+  safe failure is an empty search; there is no path where a missing scope searches
+  everything. `askSchema` no longer accepts `documentIds`; sending it is a 400.
+- **Duplicates are checked per chat.** The same file may be uploaded into two chats. The
+  live-content unique index is now `(user_id, chat_id, content_sha256) NULLS NOT
+  DISTINCT`, which needs PostgreSQL 15 or later (16 locally, 17 in production). The version
+  row carries its document's `chat_id`, copied by a trigger on insert, because an index
+  cannot read another table. A same-name clash is also only checked within the chat.
+- **Uploads.**
+  - An upload must name a chat that belongs to the user. Another user's chat answers 404,
+    like a missing one.
+  - A new version always stays in its document's chat, whatever chat the request names.
+  - In a chat, "Add files" in the composer, the documents panel and drag-and-drop all add
+    files to the open chat. A new chat is created by the first file or the first question.
+  - On the Documents page, each upload batch starts a new chat and opens it. The page lists
+    every document with a link to its chat.
+- **The eval puts the fixtures into one chat and asks every question there.** It clears the
+  chat's messages before each question, so no question is read as a follow-up to the one
+  before.
+- **The composer is one line high and grows as you type** (`field-sizing: content`, no
+  resize handle), with smaller buttons, like other chat apps. Browsers without
+  field-sizing show one line and scroll.
+
+## Suggested questions always have their answer (2026-12-12)
+
+- **A suggested question is stored with the passage that answers it.** The summary model
+  now returns a quote from the text with each question it suggests. The quote is checked
+  with the same checker answers use (`checkQuote`), against the document's first 60
+  passages. A question whose quote is not found is never offered. Stored form in
+  `suggested_questions`: `{question, evidence: [chunk ordinal]}`. Versions read before
+  this keep plain strings; for those, the best three of the opening passages the question
+  was written from are sent instead.
+- **Asking a suggestion sends that passage, whatever the search scores** (a second
+  exception to Gate 1, beside overview questions). The owner's rule: a question DocSays
+  offered must not come back "not found". It is safe because the evidence was found in
+  the text when the question was made. It applies only when the question exactly matches
+  a suggestion of a document in the same chat, so it cannot reach another chat's or
+  another user's documents. Gate 2 still checks every quote, so the answer is still
+  verified or removed.
+- **The number check accepts the question's own year and the cited document's name.**
+  These cases cost correct answers in live tests: "Revenue grew to £602.7m in 2025" when
+  the quote does not restate the year, and "NIST SP 800-53 Rev 5 provides..." when the
+  quote does not restate the title. A year is accepted only if the question names it,
+  every cited passage mentions it, and no quote names a different year. So the 2024 row
+  presented as 2025 is still removed. Other numbers must still be quoted.
+- **The eval gained `table-five-year`** (2025 revenue and operating profit, answered from
+  a table and from prose), the question that exposed this.

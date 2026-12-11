@@ -4,7 +4,11 @@ import { ApiError, reportIfSessionExpired } from "./api";
 export const ACCEPTED_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"];
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-export type UploadMode = { mode: "auto" } | { mode: "separate" } | { mode: "new_version"; documentId: string };
+/** A new document goes into a chat (each chat answers from its own); a new version stays in its document's. */
+export type UploadMode =
+  | { mode: "auto"; chatId: string }
+  | { mode: "separate"; chatId: string }
+  | { mode: "new_version"; documentId: string };
 
 /**
  * Uploads one file through the same-origin /api proxy. Uses XMLHttpRequest because fetch
@@ -20,6 +24,7 @@ export function uploadFile(
     const form = new FormData();
     form.append("mode", target.mode);
     if (target.mode === "new_version") form.append("documentId", target.documentId);
+    else form.append("chatId", target.chatId);
     form.append("file", file, file.name);
 
     const xhr = new XMLHttpRequest();

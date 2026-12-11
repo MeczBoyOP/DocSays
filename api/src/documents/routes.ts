@@ -126,14 +126,17 @@ export function createDocumentsRouter({ config, parser, onQueued }: DocumentsRou
     let created: UploadResponse;
     try {
       created = await withUser(userId, async (db) => {
+        // The chat the file goes into: the one named, or for a new version its document's.
+        const target = await resolveTarget(db, fields.mode, fields.documentId, fields.chatId);
         const duplicate = await db.query<{ name: string }>(
           `SELECT d.name FROM document_versions v JOIN documents d ON d.id = v.document_id
-            WHERE v.content_sha256 = $1 AND v.status NOT IN ('failed', 'superseded') LIMIT 1`,
-          [sha256],
+            WHERE v.content_sha256 = $1 AND v.status NOT IN ('failed', 'superseded')
+              AND d.chat_id IS NOT DISTINCT FROM $2 LIMIT 1`,
+          [sha256, target.chatId],
         );
         if (duplicate.rows[0]) throw errors.duplicate(duplicate.rows[0].name);
 
-        const documentId = await resolveTargetDocument(db, fields.mode, fields.documentId, fileName);
+        const documentId = target.documentId ?? (await newOrConflict(db, fields.mode, target.chatId!, fileName));
         const next = await db.query<{ n: number }>(
           'SELECT coalesce(max(version_number), 0) + 1 AS n FROM document_versions WHERE document_id = $1',
           [documentId],
@@ -239,34 +242,54 @@ export function createDocumentsRouter({ config, parser, onQueued }: DocumentsRou
   return router;
 }
 
-async function resolveTargetDocument(
+/**
+ * Where an upload goes. A new version goes into its existing document (and so its chat),
+ * locked against deletion until the upload is stored. Anything else needs a chat of this
+ * user's: another user's chat, like a missing one, is "not found".
+ */
+async function resolveTarget(
   db: UserDb,
   mode: 'auto' | 'new_version' | 'separate',
   documentId: string | undefined,
+  chatId: string | undefined,
+): Promise<{ documentId: string | null; chatId: string | null }> {
+  if (mode === 'new_version') {
+    const { rows } = await db.query<{ id: string; chat_id: string | null }>(
+      'SELECT id, chat_id FROM documents WHERE id = $1 FOR UPDATE',
+      [documentId],
+    );
+    if (!rows[0]) throw errors.notFound();
+    return { documentId: rows[0].id, chatId: rows[0].chat_id };
+  }
+  // KEY SHARE: a chat deleted mid-upload waits, then takes this document with it.
+  const { rows } = await db.query<{ id: string }>('SELECT id FROM chats WHERE id = $1 FOR KEY SHARE', [chatId]);
+  if (!rows[0]) throw errors.notFound();
+  return { documentId: null, chatId: rows[0].id };
+}
+
+/** A new document in the chat; in auto mode, a same-named document in that chat is a NAME_CONFLICT instead. */
+async function newOrConflict(
+  db: UserDb,
+  mode: 'auto' | 'new_version' | 'separate',
+  chatId: string,
   fileName: string,
 ): Promise<string> {
-  if (mode === 'new_version') {
-    const { rows } = await db.query<{ id: string }>('SELECT id FROM documents WHERE id = $1 FOR UPDATE', [documentId]);
-    if (!rows[0]) throw errors.notFound();
-    return rows[0].id;
-  }
   if (mode === 'auto') {
     const { rows } = await db.query<{ id: string; name: string; current_number: number | null }>(
       `SELECT d.id, d.name, cv.version_number AS current_number
          FROM documents d LEFT JOIN document_versions cv ON cv.id = d.current_version_id
-        WHERE lower(d.name) = lower($1)
+        WHERE d.chat_id = $2 AND lower(d.name) = lower($1)
         ORDER BY d.updated_at DESC LIMIT 1`,
-      [fileName],
+      [fileName, chatId],
     );
     const existing = rows[0];
     if (existing) {
       throw errors.nameConflict({ documentId: existing.id, name: existing.name, currentVersionNumber: existing.current_number });
     }
   }
-  const { rows } = await db.query<{ id: string }>('INSERT INTO documents (user_id, name) VALUES ($1, $2) RETURNING id', [
-    db.userId,
-    fileName,
-  ]);
+  const { rows } = await db.query<{ id: string }>(
+    'INSERT INTO documents (user_id, name, chat_id) VALUES ($1, $2, $3) RETURNING id',
+    [db.userId, fileName, chatId],
+  );
   return rows[0]!.id;
 }
-

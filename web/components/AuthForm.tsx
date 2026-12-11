@@ -5,10 +5,13 @@ import {
   PASSWORD_MIN_LENGTH,
   signupInputSchema,
   type AuthResponse,
+  type LoginInput,
 } from "@docsays/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useForm } from "react-hook-form";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { ThemeToggle } from "./ThemeToggle";
@@ -16,7 +19,9 @@ import { Button, Field, FullPageStatus, Notice, Spinner } from "./ui";
 import { Wordmark } from "./Wordmark";
 
 type Mode = "login" | "signup";
-type FieldErrors = { email?: string; password?: string };
+/** Both forms have the same two fields; only the password rule differs (see the schemas). */
+type AuthFields = LoginInput;
+const FIELDS = ["email", "password"] as const;
 
 const COPY = {
   login: {
@@ -41,14 +46,25 @@ const COPY = {
   },
 } as const;
 
-function fieldErrorsFrom(issues: { path: string; message: string }[]): FieldErrors {
-  const result: FieldErrors = {};
-  for (const issue of issues) {
-    if (issue.path === "email" && !result.email) result.email = issue.message;
-    if (issue.path === "password" && !result.password) result.password = issue.message;
-  }
-  return result;
-}
+/** The same shared Zod schemas the API validates with, so browser and server agree. */
+const RESOLVERS = {
+  login: zodResolver(loginInputSchema),
+  signup: zodResolver(signupInputSchema),
+} as const;
+
+/** Label icons: 24px grid, drawn with the current text colour. */
+const MailIcon = (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+  </svg>
+);
+const LockIcon = (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="5" y="10.5" width="14" height="10" rx="2" />
+    <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14.5v2" />
+  </svg>
+);
 
 function EyeIcon({ open }: { open: boolean }) {
   return (
@@ -63,20 +79,34 @@ function EyeIcon({ open }: { open: boolean }) {
 /**
  * The sign-in and sign-up screen. On wide screens `aside` (a server-rendered picture) fills
  * the left half; on phones the screen is the form alone, like an app's sign-in screen.
+ *
+ * The form is react-hook-form with the shared Zod schemas as its resolver. It validates on
+ * submit, then again as each field changes, so an error clears as soon as it is fixed.
+ * Errors the server finds (a taken email, its own validation) land on the same fields.
  */
 export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
   const copy = COPY[mode];
   const router = useRouter();
   const { session, setUser } = useSession();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const emailInput = useRef<HTMLInputElement>(null);
-  const passwordInput = useRef<HTMLInputElement>(null);
+  // Stays true after a successful submit, while the next page loads.
+  const [leaving, setLeaving] = useState(false);
   const focusFirstInvalid = useRef(false);
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting, submitCount },
+  } = useForm<AuthFields>({
+    resolver: RESOLVERS[mode],
+    defaultValues: { email: "", password: "" },
+    mode: "onSubmit",
+    reValidateMode: "onChange",
+    // Focus is moved below, once the error is rendered, so it is read out with the field.
+    shouldFocusError: false,
+  });
 
   // Someone already signed in has no business on this page.
   useEffect(() => {
@@ -86,56 +116,61 @@ export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
   // After a submit that found field errors, move focus to the first invalid input once the
   // errors are rendered, so the screen reader reads it with its aria-describedby error.
   // If it already has focus, blur it first: focusing it again would announce nothing.
+  const emailError = errors.email?.message;
+  const passwordError = errors.password?.message;
   useEffect(() => {
     if (!focusFirstInvalid.current) return;
     focusFirstInvalid.current = false;
-    const target = fieldErrors.email ? emailInput.current : fieldErrors.password ? passwordInput.current : null;
+    const id = emailError ? "email" : passwordError ? "password" : null;
+    const target = id ? document.getElementById(id) : null;
     if (!target) return;
     if (document.activeElement === target) target.blur();
     target.focus();
-  }, [fieldErrors]);
+  }, [emailError, passwordError, submitCount]);
 
-  function showFieldErrors(errors: FieldErrors) {
+  function showServerErrors(fieldErrors: Partial<Record<(typeof FIELDS)[number], string>>) {
     focusFirstInvalid.current = true;
-    setFieldErrors(errors);
+    for (const field of FIELDS) {
+      const message = fieldErrors[field];
+      if (message) setError(field, { type: "server", message });
+    }
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting) return;
+  const onValid = async (input: AuthFields) => {
     setFormError(null);
-
-    const schema = mode === "signup" ? signupInputSchema : loginInputSchema;
-    const parsed = schema.safeParse({ email, password });
-    if (!parsed.success) {
-      showFieldErrors(
-        fieldErrorsFrom(parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }))),
-      );
-      return;
-    }
-    setFieldErrors({});
-    setSubmitting(true);
     try {
-      const { user } = await api<AuthResponse>(copy.endpoint, { method: "POST", json: parsed.data });
+      const { user } = await api<AuthResponse>(copy.endpoint, { method: "POST", json: input });
+      setLeaving(true);
       setUser(user);
       // A new account has nothing to ask about yet: uploading comes first. (The chat sends
       // a returning user with no documents to the upload page too.)
       router.replace(mode === "signup" ? "/documents" : "/ask");
     } catch (error) {
       if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
-        const mapped = fieldErrorsFrom(error.details);
-        showFieldErrors(mapped);
+        const mapped: Partial<Record<(typeof FIELDS)[number], string>> = {};
+        for (const issue of error.details) {
+          const field = FIELDS.find((name) => name === issue.path);
+          if (field && !mapped[field]) mapped[field] = issue.message;
+        }
+        showServerErrors(mapped);
         if (!mapped.email && !mapped.password) setFormError(error.message);
       } else if (error instanceof ApiError && error.code === "EMAIL_TAKEN") {
-        showFieldErrors({ email: "An account with this email already exists. Log in instead." });
+        showServerErrors({ email: "An account with this email already exists. Log in instead." });
       } else if (error instanceof ApiError) {
         setFormError(error.message);
       } else {
         setFormError("Something went wrong. Try again.");
       }
-      setSubmitting(false);
     }
+  };
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    void handleSubmit(onValid, () => {
+      setFormError(null);
+      focusFirstInvalid.current = true;
+    })(event);
   }
+  const submitting = isSubmitting || leaving;
 
   if (session.status === "loading" || session.status === "signedIn") {
     return (
@@ -151,13 +186,16 @@ export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-0 -z-10 lg:hidden" />
       {aside}
 
-      <section className="flex flex-col">
-        <div className="flex items-center justify-between py-4 lg:px-2 lg:pt-0">
+      {/* One column for everything on this side, so the logo, the heading, the fields and the
+          note below all share the same left and right edges. */}
+      <section className="mx-auto flex w-full max-w-sm flex-col">
+        <div className="flex items-center justify-between py-4 lg:pt-0">
           <Wordmark href="/" />
-          <ThemeToggle />
+          {/* Pulled out by its own padding, so the icon lines up with the fields' right edge. */}
+          <ThemeToggle className="-mr-3" />
         </div>
 
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-8 py-8">
+        <div className="flex w-full flex-1 flex-col justify-center gap-8 py-8">
           <div className="flex flex-col gap-2">
             <h1 className="font-display text-[clamp(1.9rem,2.6vw,2.4rem)] font-semibold leading-tight tracking-tight text-ink">
               {copy.title}
@@ -171,30 +209,26 @@ export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
             ) : null}
             {formError ? <Notice tone="error">{formError}</Notice> : null}
             <Field
-              ref={emailInput}
+              {...register("email")}
               id="email"
               label="Email"
+              icon={MailIcon}
               type="email"
-              name="email"
               autoComplete="email"
               inputMode="email"
               required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              error={fieldErrors.email}
+              error={emailError}
             />
             <Field
-              ref={passwordInput}
+              {...register("password")}
               id="password"
               label="Password"
+              icon={LockIcon}
               type={showPassword ? "text" : "password"}
-              name="password"
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
               hint={mode === "signup" ? `At least ${PASSWORD_MIN_LENGTH} characters.` : undefined}
-              error={fieldErrors.password}
+              error={passwordError}
               trailing={
                 <button
                   type="button"
@@ -221,7 +255,7 @@ export function AuthForm({ mode, aside }: { mode: Mode; aside?: ReactNode }) {
           </p>
         </div>
 
-        <p className="flex items-center gap-2 py-4 text-xs text-muted lg:px-2 lg:pb-0">
+        <p className="flex items-center gap-2 py-4 text-xs text-muted lg:pb-0">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
             <rect x="5" y="10.5" width="14" height="10" rx="2" />
             <path strokeLinecap="round" d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" />

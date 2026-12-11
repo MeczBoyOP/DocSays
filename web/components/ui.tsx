@@ -8,7 +8,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 const BUTTON_LOOK = {
   // A fixed deep gradient: white text reads on it in both themes.
   primary:
-    "bg-brand-gradient text-white shadow-[0_0.5rem_1.25rem_-0.75rem_rgb(59_34_201/0.8)] disabled:bg-none disabled:bg-cream disabled:text-muted disabled:shadow-none",
+    "bg-brand-gradient text-white shadow-[0_0.5rem_1.25rem_-0.75rem_rgb(4_120_87/0.7)] disabled:bg-none disabled:bg-cream disabled:text-muted disabled:shadow-none",
   secondary: "border border-line bg-paper text-ink hover:border-ink",
   danger: "bg-danger text-paper hover:opacity-90",
 } as const;
@@ -40,6 +40,8 @@ export function Spinner() {
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   id: string;
   label: string;
+  /** A small icon before the label, in the brand colour. */
+  icon?: ReactNode;
   hint?: string;
   error?: string;
   ref?: Ref<HTMLInputElement>;
@@ -53,13 +55,14 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
  * not a live region: a form that shows new errors must move focus to the first invalid
  * input itself, or nothing is announced.
  */
-export function Field({ id, label, hint, error, ref, trailing, ...rest }: FieldProps) {
+export function Field({ id, label, icon, hint, error, ref, trailing, ...rest }: FieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="flex items-center gap-2 text-sm font-medium text-ink">
+        {icon ? <span className="text-brand">{icon}</span> : null}
         {label}
       </label>
       <div className="relative">

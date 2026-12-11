@@ -21,12 +21,14 @@ import { withUser, type UserId } from '../db/index.js';
 import type { Logger } from '../logger.js';
 import { buildAnswerMessages, buildRewriteMessages, parseDraft, parseRewrite } from './prompt.js';
 import {
+  chatDocuments,
   embedQuestion,
   fuseRanks,
   isOverviewQuestion,
   openingPassages,
   rerank,
   searchPassages,
+  suggestionPassages,
   type Candidate,
 } from './retrieve.js';
 import { correctQuestion } from './spelling.js';
@@ -60,8 +62,6 @@ export interface AskRequest {
   userId: UserId;
   chatId: string;
   question: string;
-  /** Empty: all of the user's documents. */
-  documentIds: string[];
   signal: AbortSignal;
   requestId: string;
 }
@@ -83,6 +83,8 @@ type ContextSettings = Pick<AnswerSettings, 'contextChunks' | 'contextMinRelevan
 const OPENING_EXTRA = 2;
 const OPENING_PER_DOCUMENT = 2;
 const OPENING_DOCUMENTS = 2;
+/** For suggestions saved without evidence: how many of the opening passages are sent (best first). */
+const SUGGESTION_PASSAGES = 3;
 
 /**
  * Which passages the answering model reads. The reranker's order and the embedding
@@ -141,7 +143,6 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
         content: input.content,
         sentences: input.verified?.sentences ?? [],
         citations: input.verified?.citations ?? [],
-        documentIds: request.documentIds,
       });
       return (await chats.getMessage(db, id))!;
     });
@@ -157,7 +158,6 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
       const id = await chats.insertUserMessage(db, {
         chatId,
         question: request.question,
-        documentIds: request.documentIds,
       });
       return {
         question: (await chats.getMessage(db, id))!,
@@ -183,9 +183,9 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
     // is searched as the closest word the user's documents contain ("deployment"); the
     // full-text search keeps the typed words too. The answering model still gets the
     // question as asked, so a wrong correction can only cost recall, never words.
+    // Only this chat's documents are read: each chat has its own.
     emit({ type: 'stage', stage: 'searching' });
-    const scope = request.documentIds.length > 0 ? request.documentIds : null;
-    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: standalone, documentIds: scope }));
+    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: standalone, chatId }));
     const searchText = spelled.text;
     if (spelled.corrections.length > 0) {
       log.corrections = spelled.corrections.length;
@@ -201,7 +201,7 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
       searchPassages(db, {
         question: spelled.corrections.length > 0 ? `${standalone} ${searchText}` : standalone,
         queryVector,
-        documentIds: scope,
+        chatId,
       }),
     );
     emit({ type: 'stage', stage: 'reading' });
@@ -214,21 +214,36 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
     log.bestSimilarity = Number(bestSimilarity.toFixed(4));
 
     // A question about a document as a whole is answered from its opening passages: no
-    // single passage "answers" it, so its search scores say little. Which documents: the
-    // ones chosen for the question, else those the search ranked closest.
+    // single passage "answers" it, so its search scores say little. Which documents: all
+    // of the chat's when there are few, else those the search ranked closest.
     let opening: Awaited<ReturnType<typeof openingPassages>> = [];
     if (isOverviewQuestion(request.question) || isOverviewQuestion(searchText)) {
-      const documents =
-        request.documentIds.length > 0
-          ? request.documentIds.slice(0, OPENING_DOCUMENTS)
-          : [...new Set([...candidates].sort((a, b) => b.similarity - a.similarity).map((c) => c.documentId))].slice(
-              0,
-              OPENING_DOCUMENTS,
-            );
-      opening = await withUser(userId, (db) =>
-        openingPassages(db, { documentIds: documents, queryVector, perDocument: OPENING_PER_DOCUMENT }),
-      );
+      opening = await withUser(userId, async (db) => {
+        const inChat = await chatDocuments(db, chatId);
+        const documents =
+          inChat.length <= OPENING_DOCUMENTS
+            ? inChat
+            : [...new Set([...candidates].sort((a, b) => b.similarity - a.similarity).map((c) => c.documentId))].slice(
+                0,
+                OPENING_DOCUMENTS,
+              );
+        return openingPassages(db, { documentIds: documents, queryVector, perDocument: OPENING_PER_DOCUMENT });
+      });
       log.overview = true;
+    }
+
+    // A question DocSays suggested for a document in this chat is sent with the passage
+    // that answers it (recorded when the suggestion was made): the search scores of a long
+    // PDF must not refuse a question we offered. Gate 2 still checks every quote.
+    const offered = await withUser(userId, (db) =>
+      suggestionPassages(db, { chatId, question: request.question, queryVector }),
+    );
+    if (offered.evidence.length > 0 || offered.excerpt.length > 0) {
+      const ranked = (await rerank(models.reranker, searchText, offered.excerpt)).slice(0, SUGGESTION_PASSAGES);
+      const have = new Set(opening.map((row) => row.chunkId));
+      const add = [...offered.evidence, ...ranked].filter((row) => !have.has(row.chunkId) && have.add(row.chunkId));
+      opening = [...add, ...opening];
+      log.suggested = true;
     }
 
     // 3. Gate 1: nothing relevant enough means no answer, and no answering model.
@@ -279,7 +294,7 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
 
     // 5. Gate 2: check every quote against the passages, in code.
     emit({ type: 'stage', stage: 'verifying' });
-    const verified = verifyDraft(draft, sources);
+    const verified = verifyDraft(draft, sources, `${request.question} ${standalone}`);
     log.removedSentences = verified.removedSentences;
     log.removedCitations = verified.removedCitations;
 
@@ -289,7 +304,7 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
       const current = await chats.stillCurrent(db, [...new Set(verified.citations.map((c) => c.source.versionId))]);
       const checked = verified.citations.every((c) => current.has(c.source.versionId))
         ? verified
-        : verifyDraft(draft, sources.filter((s) => current.has(s.versionId)));
+        : verifyDraft(draft, sources.filter((s) => current.has(s.versionId)), `${request.question} ${standalone}`);
       if (checked !== verified) log.droppedReplaced = true;
       const status = checked.status;
       const id = await chats.insertAssistantMessage(db, {
@@ -298,7 +313,6 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
         content: status === 'not_found' ? NOT_FOUND_ANSWER : '',
         sentences: checked.sentences,
         citations: checked.citations,
-        documentIds: request.documentIds,
       });
       return (await chats.getMessage(db, id))!;
     });

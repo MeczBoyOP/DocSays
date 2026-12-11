@@ -3,6 +3,7 @@
  * helpers that keep document text inside its source blocks (invariant 6). No database.
  */
 import { describe, expect, it } from 'vitest';
+import { anchorQuestions } from '../src/ai/summary.js';
 import { pickContext } from '../src/answer/answer.js';
 import { buildAnswerMessages, neutraliseTags, parseDraft, parseRewrite } from '../src/answer/prompt.js';
 import { fuseRanks, isOverviewQuestion, type Candidate } from '../src/answer/retrieve.js';
@@ -141,6 +142,50 @@ describe('verifyDraft on tables', () => {
       const result = verifyDraft(draft([{ text: 'A site closed in 2025.', citations: [{ source: sources[0].id, quote }] }]), [...sources]);
       expect(result.status, quote).toBe('not_found');
     }
+  });
+});
+
+describe('verifyDraft: the year the question names', () => {
+  const CHAIR = source(
+    6,
+    "2025 was a year of change at the top of the company.\n\nTrading was resilient. Revenue grew 6.1% to £602.7m and operating profit rose to £43.6m.",
+  );
+  const quote = 'Revenue grew 6.1% to £602.7m and operating profit rose to £43.6m';
+  const asked = 'What was the company’s revenue and operating profit in 2025?';
+
+  it('lets a sentence repeat the question’s year when the cited passage is about that year', () => {
+    const text = 'Revenue grew to £602.7m in 2025 and operating profit rose to £43.6m.';
+    expect(verifyDraft(draft([{ text, citations: [{ source: 6, quote }] }]), [CHAIR], asked).status).toBe('verified');
+    // Without the question it is still a number nobody quoted.
+    expect(verifyDraft(draft([{ text, citations: [{ source: 6, quote }] }]), [CHAIR]).status).toBe('not_found');
+  });
+
+  it('never lets the question’s year stand for a figure quoted for another year, or one the passage never mentions', () => {
+    // The 2024 figure, called 2025: the quoted row says 2024.
+    const row = source(7, 'Table 7: Five-year summary\n| Year | Revenue (GBP m) |\n| --- | --- |\n| 2024 | 568.2 |\n| 2025 | 602.7 |');
+    const wrong = draft([{ text: 'Revenue was 568.2 in 2025.', citations: [{ source: 7, quote: '| 2024 | 568.2 |' }] }]);
+    expect(verifyDraft(wrong, [row], asked).status).toBe('not_found');
+    // A passage that never mentions 2025.
+    const undated = source(8, 'Revenue grew 6.1% to £602.7m and operating profit rose to £43.6m.');
+    const text = 'Revenue grew to £602.7m in 2025.';
+    expect(verifyDraft(draft([{ text, citations: [{ source: 8, quote }] }]), [undated], asked).status).toBe('not_found');
+    // A year the question does not name.
+    expect(verifyDraft(draft([{ text: 'Revenue grew to £602.7m in 2024.', citations: [{ source: 6, quote }] }]), [CHAIR], asked).status).toBe(
+      'not_found',
+    );
+  });
+});
+
+describe('verifyDraft: the cited document’s name', () => {
+  it('lets a sentence name the document it cites, numbers and all, and nothing more', () => {
+    const nist = source(9, 'This publication provides a catalog of security and privacy controls for information systems and organizations.', {
+      documentName: 'NIST SP 800-53 Rev 5.pdf',
+    });
+    const quote = 'provides a catalog of security and privacy controls for information systems and organizations';
+    const named = 'NIST SP 800-53 Rev 5 provides a catalog of security and privacy controls.';
+    expect(verifyDraft(draft([{ text: named, citations: [{ source: 9, quote }] }]), [nist]).status).toBe('verified');
+    const invented = 'NIST SP 800-53 Rev 5 lists 1,000 controls.';
+    expect(verifyDraft(draft([{ text: invented, citations: [{ source: 9, quote }] }]), [nist]).status).toBe('not_found');
   });
 });
 
@@ -415,3 +460,23 @@ describe('overview questions', () => {
     expect(isOverviewQuestion(question)).toBe(false);
   });
 });
+
+describe('suggested questions (anchorQuestions)', () => {
+  const chunks = [
+    { ordinal: 0, content: 'Security and Privacy Controls for Information Systems and Organizations' },
+    { ordinal: 1, content: 'Abstract\n\nThis publication provides a catalog of security and privacy controls for information systems and organizations to protect organizational operations.' },
+  ];
+
+  it('keeps a question only with the passage its quote is really in', () => {
+    const kept = anchorQuestions(
+      [
+        { question: 'What is the purpose of NIST SP 800-53 Rev 5?', quote: 'This publication provides a catalog of security and privacy controls' },
+        // The model's quote is not in the text: the question is never offered.
+        { question: 'How many controls are there?', quote: 'There are 1,189 controls.' },
+      ],
+      chunks,
+    );
+    expect(kept).toEqual([{ question: 'What is the purpose of NIST SP 800-53 Rev 5?', evidence: [1] }]);
+  });
+});
+

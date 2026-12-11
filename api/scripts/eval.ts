@@ -246,7 +246,7 @@ const pct = (n: number, d: number) => (d === 0 ? 'n/a' : `${((100 * n) / d).toFi
 const indent = (text: string, by = '      ') => text.replace(/\n/g, `\n${by}`);
 
 /** Why the quote check (src/answer/verify.ts) keeps or drops each citation and sentence. */
-function explain(draft: Draft, sources: Source[]): void {
+function explain(draft: Draft, sources: Source[], question: string): void {
   const byId = new Map(sources.map((s) => [s.id, s]));
   if (draft.notFound) console.log('    model said: not found');
   for (const [i, sentence] of draft.sentences.entries()) {
@@ -263,12 +263,12 @@ function explain(draft: Draft, sources: Source[]): void {
     const unsupported = numbersIn(sentence.text).filter((n) => !supported.has(n));
     if (unsupported.length) console.log(`      numbers not in its quotes (or their table headers): ${unsupported.join(', ')}`);
   }
-  const verified = verifyDraft(draft, sources);
+  const verified = verifyDraft(draft, sources, question);
   console.log(`    result: ${verified.status} (${verified.removedSentences} sentences and ${verified.removedCitations} citations removed)`);
 }
 
-async function trace(ids: string[], questions: Question[], deps: { userId: ReturnType<typeof toUserId>; embedder: LocalEmbedder; reranker: LocalReranker; llm: Llm; config: Config }): Promise<void> {
-  const { userId, embedder, reranker, llm, config } = deps;
+async function trace(ids: string[], questions: Question[], deps: { userId: ReturnType<typeof toUserId>; chatId: string; embedder: LocalEmbedder; reranker: LocalReranker; llm: Llm; config: Config }): Promise<void> {
+  const { userId, chatId, embedder, reranker, llm, config } = deps;
   for (const id of ids) {
     const q = questions.find((x) => x.id === id);
     if (!q) {
@@ -276,10 +276,10 @@ async function trace(ids: string[], questions: Question[], deps: { userId: Retur
       continue;
     }
     console.log(`\n${q.id}: ${q.question}`);
-    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: q.question, documentIds: null }));
+    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: q.question, chatId }));
     const vector = await embedQuestion(embedder, spelled.text);
     const rows = await withUser(userId, (db) =>
-      searchPassages(db, { question: spelled.corrections.length > 0 ? `${q.question} ${spelled.text}` : q.question, queryVector: vector, documentIds: null }),
+      searchPassages(db, { question: spelled.corrections.length > 0 ? `${q.question} ${spelled.text}` : q.question, queryVector: vector, chatId }),
     );
     const candidates: Candidate[] = await rerank(reranker, spelled.text, rows);
     const sources = pickContext(candidates, config.answer);
@@ -307,7 +307,7 @@ async function trace(ids: string[], questions: Question[], deps: { userId: Retur
     console.log(`  draft (${model}):`);
     const draft = parseDraft(reply);
     if (!draft) console.log(`    unreadable reply: ${reply.slice(0, 400)}`);
-    else explain(draft, sources);
+    else explain(draft, sources, q.question);
     await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
   }
 }
@@ -365,11 +365,17 @@ async function main(): Promise<void> {
   if (signup.status !== 201) throw new Error(`sign-up failed: ${signup.status}`);
   const userId = toUserId(signup.json.user.id);
 
+  // Each chat answers from its own documents: the fixtures all go into one chat, and every
+  // question is asked there.
+  const library = await client.request('POST', '/api/chats', { title: 'Eval' });
+  if (library.status !== 201) throw new Error(`chat creation failed: ${library.status}`);
+  const chatId: string = library.json.chat.id;
+
   console.log('Uploading and indexing the fixtures...');
   const started = Date.now();
-  await client.upload('annual-report-2025.pdf', readFileSync(pdf));
-  const policy = await client.upload('travel-policy.md', readFileSync(`${EVAL_DIR}fixtures/travel-policy-v1.md`));
-  await client.upload('supplier-onboarding.md', readFileSync(`${EVAL_DIR}fixtures/supplier-onboarding.md`));
+  await client.upload('annual-report-2025.pdf', readFileSync(pdf), { chatId });
+  const policy = await client.upload('travel-policy.md', readFileSync(`${EVAL_DIR}fixtures/travel-policy-v1.md`), { chatId });
+  await client.upload('supplier-onboarding.md', readFileSync(`${EVAL_DIR}fixtures/supplier-onboarding.md`), { chatId });
   await worker.drain();
   // Version 2 replaces version 1: only its passages may be searched from now on.
   await client.upload('travel-policy.md', readFileSync(`${EVAL_DIR}fixtures/travel-policy-v2.md`), { mode: 'new_version', documentId: policy.document.id });
@@ -382,10 +388,10 @@ async function main(): Promise<void> {
   console.log('\nPass 1: retrieval scores (no model calls)');
   const retrieval = new Map<string, Retrieval>();
   for (const q of questions) {
-    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: q.question, documentIds: null }));
+    const spelled = await withUser(userId, (db) => correctQuestion(db, { question: q.question, chatId }));
     const vector = await embedQuestion(embedder, spelled.text);
     const rows = await withUser(userId, (db) =>
-      searchPassages(db, { question: spelled.corrections.length > 0 ? `${q.question} ${spelled.text}` : q.question, queryVector: vector, documentIds: null }),
+      searchPassages(db, { question: spelled.corrections.length > 0 ? `${q.question} ${spelled.text}` : q.question, queryVector: vector, chatId }),
     );
     const candidates = await rerank(reranker, spelled.text, rows);
     const top5 = [...new Set(candidates.slice(0, 5).map((c) => c.documentName))];
@@ -406,7 +412,7 @@ async function main(): Promise<void> {
 
   const traceArg = process.argv.find((a) => a.startsWith('--trace='));
   if (traceArg) {
-    await trace(traceArg.slice('--trace='.length).split(/[,\s]+/).filter(Boolean), questions, { userId, embedder, reranker, llm, config });
+    await trace(traceArg.slice('--trace='.length).split(/[,\s]+/).filter(Boolean), questions, { userId, chatId, embedder, reranker, llm, config });
     server.closeAllConnections();
     server.close();
     await closeDb();
@@ -423,8 +429,9 @@ async function main(): Promise<void> {
     for (const [index, q] of questions.entries()) {
       let message: MessageView | null = null;
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        const chat = await client.request('POST', '/api/chats', {});
-        const asked = await client.request('POST', `/api/chats/${chat.json.chat.id}/messages`, { question: q.question });
+        // A clean history each time, so no question is read as a follow-up of the last.
+        await withUser(userId, (db) => db.query('DELETE FROM messages WHERE chat_id = $1', [chatId]));
+        const asked = await client.request('POST', `/api/chats/${chatId}/messages`, { question: q.question });
         message = asked.status === 200 ? doneMessage(asked.text) : null;
         const busy = message?.status === 'error' && (message.content === MESSAGES.busy || message.content === MESSAGES.failed || message.content === MESSAGES.unreadable);
         if (message && !busy) break;

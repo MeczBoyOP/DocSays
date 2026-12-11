@@ -119,6 +119,8 @@ async function findAnywhere(input: { ids: string[]; phrases?: string[] }): Promi
 /** Alice's document, as rich as the app can make one: every kind of row it can leave. */
 async function richDocument(alice: User) {
   const marker = `marker-${randomUUID()}`;
+  // The chat the document is uploaded into, and asked about.
+  const chatId = (await alice.chat())!;
   const v1 = await alice.upload({ name: 'ledger.md', bytes: `# Ledger\n\nThe opening balance is 4,100 credits. ${marker}-one\n` });
   await worker().drain();
   const documentId = v1.body.document.id as string;
@@ -133,14 +135,13 @@ async function richDocument(alice: User) {
     { mode: 'new_version', documentId },
   );
 
-  // A chat whose answer cites it, asked of this document only.
-  const chatId = (await alice.post('/api/chats', {})).body.chat.id as string;
+  // An answer in that chat that cites it.
   models.llm.reply = () =>
     JSON.stringify({
       not_found: false,
       sentences: [{ text: 'The opening balance is 4,250 credits.', citations: [{ source: 1, quote: 'The opening balance is 4,250 credits' }] }],
     });
-  const asked = await alice.post(`/api/chats/${chatId}/messages`, { question: 'What is the opening balance?', documentIds: [documentId] });
+  const asked = await alice.post(`/api/chats/${chatId}/messages`, { question: 'What is the opening balance?' });
   const done = parseDone(asked.body as string);
   expect(done.status).toBe('verified');
 
@@ -169,18 +170,17 @@ describe('deleting a document (invariant 5)', () => {
 
     // The sweep does find all of it before the delete, so an empty result afterwards means something.
     const before = await findAnywhere(everything);
-    for (const place of ['documents.id', 'document_versions.id', 'version_files.bytes', 'chunks.id', 'chunks.content', 'ingest_jobs.version_id', 'message_citations.document_id', 'messages.document_ids']) {
+    for (const place of ['documents.id', 'document_versions.id', 'version_files.bytes', 'chunks.id', 'chunks.content', 'ingest_jobs.version_id', 'message_citations.document_id']) {
       expect(before.some((hit) => hit.startsWith(`${place}:`)), place).toBe(true);
     }
 
     expect((await alice.delete(`/api/documents/${doc.documentId}`)).status).toBe(204);
     expect(await findAnywhere(everything)).toEqual([]);
 
-    // The chat survives, with the cited sentence redacted and the scope emptied.
+    // The chat survives, with the cited sentence redacted.
     const chat = await alice.get(`/api/chats/${doc.chatId}`);
     expect(chat.status).toBe(200);
-    const [question, answer] = chat.body.messages;
-    expect(question.documentIds).toEqual([]);
+    const [, answer] = chat.body.messages;
     expect(answer.sentences).toEqual([{ text: null, citations: [1] }]);
     expect(answer.citations[0]).toMatchObject({ documentId: null, versionId: null, quote: null, redacted: true });
     // Its words were in the answer; they are gone from it.
@@ -229,7 +229,7 @@ describe('deleting a document (invariant 5)', () => {
 });
 
 describe('deleting a chat', () => {
-  it('leaves no row with its id, its messages’ ids or its question', async () => {
+  it('leaves no row with its id, its messages’ ids, its question or the documents uploaded into it', async () => {
     const alice = await newUser();
     const doc = await richDocument(alice);
     const question = `What does entry ${randomUUID()} say?`;
@@ -239,9 +239,14 @@ describe('deleting a chat', () => {
     expect(rows.length).toBeGreaterThanOrEqual(4);
 
     expect((await alice.delete(`/api/chats/${doc.chatId}`)).status).toBe(204);
-    expect(await findAnywhere({ ids: [doc.chatId, ...rows.map((r) => r.id)], phrases: [question] })).toEqual([]);
-    // The document itself is not touched by deleting a chat about it.
-    expect((await alice.get(`/api/documents/${doc.documentId}`)).status).toBe(200);
+    expect(
+      await findAnywhere({
+        ids: [doc.chatId, ...rows.map((r) => r.id), doc.documentId, ...doc.versionIds, ...doc.chunkIds],
+        phrases: [question, doc.marker],
+      }),
+    ).toEqual([]);
+    // Each chat has its own documents: they go with it.
+    expect((await alice.get(`/api/documents/${doc.documentId}`)).status).toBe(404);
   });
 });
 

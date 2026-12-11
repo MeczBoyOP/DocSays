@@ -72,10 +72,11 @@ async function addDocument(user: User, name: string, body: string, fields: Recor
   return { documentId: response.body.document.id as string, versionId: response.body.version.id as string };
 }
 
+/** The user's chat that addDocument uploads into: a chat answers from its own documents only. */
 async function newChat(user: User): Promise<string> {
-  const response = await user.post('/api/chats', {});
-  expect(response.status).toBe(201);
-  return response.body.chat.id as string;
+  const chatId = await user.chat();
+  expect(chatId).not.toBeNull();
+  return chatId!;
 }
 
 function parseEvents(text: string): AnswerEvent[] {
@@ -91,8 +92,8 @@ function parseEvents(text: string): AnswerEvent[] {
   return events;
 }
 
-async function ask(user: User, chatId: string, question: string, documentIds?: string[]) {
-  const response = await user.post(`/api/chats/${chatId}/messages`, { question, ...(documentIds ? { documentIds } : {}) });
+async function ask(user: User, chatId: string, question: string) {
+  const response = await user.post(`/api/chats/${chatId}/messages`, { question });
   const events = response.status === 200 ? parseEvents(response.body as string) : [];
   const done = events.find((e): e is Extract<AnswerEvent, { type: 'done' }> => e.type === 'done');
   return { response, events, answer: done?.message };
@@ -128,6 +129,49 @@ function sourcesOf(request: CompletionRequest): Map<number, string> {
 const HOLIDAY = 'Every employee receives 25 days of paid holiday per year. Unused days (up to 5) carry over to the next year.';
 
 describe('Gate 1: nothing relevant', () => {
+  it('never refuses a question it suggested: those are sent with the passages they were written from', async () => {
+    const alice = await newUser();
+    const { versionId } = await addDocument(alice, 'handbook.md', HOLIDAY);
+    const chatId = await newChat(alice);
+    // Words that share nothing with the text, so the search alone scores nothing.
+    const offered = 'What is the airspeed velocity of an unladen swallow?';
+    expect((await ask(alice, chatId, offered)).answer?.status).toBe('not_found');
+    expect(models.llm.calls).toHaveLength(0);
+
+    // The same question, now one DocSays suggested for this document (written from its
+    // opening passages when it was read).
+    await owner.query('UPDATE document_versions SET suggested_questions = $2::jsonb WHERE id = $1', [
+      versionId,
+      JSON.stringify([offered]),
+    ]);
+    modelAnswers([{ text: 'Employees get 25 days of paid holiday.', needle: 'Every employee', quote: 'receives 25 days of paid holiday per year' }]);
+    const { answer } = await ask(alice, chatId, offered);
+    expect([...sourcesOf(answeringCalls()[0]!).values()].join('\n')).toContain('Every employee receives 25 days');
+    expect(answer?.status).toBe('verified');
+
+    // As stored now: with the passage that answers it, found when it was suggested.
+    models.llm.calls.length = 0;
+    const fresh = (await alice.post('/api/chats', {})).body.chat.id as string;
+    const copy = await addDocument(alice, 'handbook.md', HOLIDAY, { chatId: fresh });
+    const evidence = (await owner.query<{ ordinal: number }>(
+      "SELECT ordinal FROM chunks WHERE version_id = $1 AND content LIKE '%Every employee%'", [copy.versionId],
+    )).rows[0]!.ordinal;
+    await owner.query('UPDATE document_versions SET suggested_questions = $2::jsonb WHERE id = $1', [
+      copy.versionId,
+      JSON.stringify([{ question: offered, evidence: [evidence] }]),
+    ]);
+    const anchored = await ask(alice, fresh, offered);
+    expect([...sourcesOf(answeringCalls()[0]!).values()][0]).toContain('Every employee receives 25 days');
+    expect(anchored.answer?.status).toBe('verified');
+    expect((await alice.get(`/api/documents/${copy.documentId}`)).body.document.current.suggestedQuestions).toEqual([offered]);
+
+    // Only for that chat's documents: the same words in a chat without it are still refused.
+    models.llm.calls.length = 0;
+    const other = (await alice.post('/api/chats', {})).body.chat.id as string;
+    expect((await ask(alice, other, offered)).answer?.status).toBe('not_found');
+    expect(models.llm.calls).toHaveLength(0);
+  });
+
   it('replies "not found" without calling the answering model', async () => {
     const alice = await newUser();
     await addDocument(alice, 'handbook.md', HOLIDAY);
@@ -173,7 +217,7 @@ describe('Gate 1: nothing relevant', () => {
 
   it('answers "what is this document about?" from its opening passages, still checking every quote', async () => {
     const alice = await newUser();
-    const { documentId } = await addDocument(alice, 'handbook.md', HOLIDAY);
+    await addDocument(alice, 'handbook.md', HOLIDAY);
     const chatId = await newChat(alice);
     modelAnswers([
       { text: 'The handbook sets out paid holiday: 25 days a year.', needle: 'paid holiday', quote: 'receives 25 days of paid holiday per year' },
@@ -181,7 +225,7 @@ describe('Gate 1: nothing relevant', () => {
     ]);
 
     // A typo, as a real user typed it. Nothing in the question matches the text.
-    const { answer } = await ask(alice, chatId, 'what is this dicument is all about ?', [documentId]);
+    const { answer } = await ask(alice, chatId, 'what is this dicument is all about ?');
     expect(answeringCalls()).toHaveLength(1);
     expect([...sourcesOf(answeringCalls()[0]!).values()].join('\n')).toContain('25 days of paid holiday');
     expect(answer?.status).toBe('partly_verified');
@@ -565,10 +609,12 @@ describe('privacy', () => {
     }
     expect((await bob.get('/api/chats')).body.chats).toEqual([]);
 
-    // Bob scoping a question to Alice's document: as if it did not exist.
+    // Bob cannot put a file into Alice's chat, or pick her document for a question.
+    const planted = await bob.upload({ name: 'planted.md', bytes: '# Planted\n\nHello.\n' }, { chatId: aliceChat });
+    expect([planted.status, planted.body.error.code]).toEqual([404, 'NOT_FOUND']);
     const bobChat = await newChat(bob);
     const scoped = await bob.post(`/api/chats/${bobChat}/messages`, { question: 'How many days of paid holiday?', documentIds: [documentId] });
-    expect(scoped.status).toBe(404);
+    expect(scoped.status).toBe(400);
 
     // Bob's own question that Alice's document would answer: Bob has nothing to search.
     const { answer } = await ask(bob, bobChat, 'How many days of paid holiday do employees get?');
@@ -576,18 +622,51 @@ describe('privacy', () => {
     expect(models.llm.calls).toHaveLength(0);
   });
 
-  it('limits a question to the chosen documents', async () => {
+  it('answers in each chat only from the documents uploaded into that chat', async () => {
     const alice = await newUser();
+    const employees = await newChat(alice);
     await addDocument(alice, 'handbook.md', HOLIDAY);
-    const other = await addDocument(alice, 'contractors.md', 'Contractors receive 10 days of paid holiday per year.');
-    const chatId = await newChat(alice);
+    const contractors = (await alice.post('/api/chats', {})).body.chat.id as string;
+    await addDocument(alice, 'contractors.md', 'Contractors receive 10 days of paid holiday per year.', { chatId: contractors });
     modelAnswers([{ text: 'Contractors get 10 days of paid holiday.', needle: 'Contractors', quote: 'Contractors receive 10 days of paid holiday' }]);
 
-    const { answer } = await ask(alice, chatId, 'How many days of paid holiday are given per year?', [other.documentId]);
+    const { answer } = await ask(alice, contractors, 'How many days of paid holiday are given per year?');
     const shown = [...sourcesOf(answeringCalls()[0]!).values()].join('\n');
     expect(shown).toContain('Contractors');
     expect(shown).not.toContain('Every employee');
-    expect(answer).toMatchObject({ status: 'verified', documentIds: [other.documentId] });
+    expect(answer?.status).toBe('verified');
+
+    // The other chat never sees the contractors' document either.
+    models.llm.calls.length = 0;
+    modelAnswers([{ text: 'Employees get 25 days.', needle: 'Every employee', quote: 'Every employee receives 25 days of paid holiday per year' }]);
+    await ask(alice, employees, 'How many days of paid holiday are given per year?');
+    const shownThere = [...sourcesOf(answeringCalls()[0]!).values()].join('\n');
+    expect(shownThere).toContain('Every employee');
+    expect(shownThere).not.toContain('Contractors');
+
+    // A chat with no documents has nothing to search: "not found", no model call.
+    models.llm.calls.length = 0;
+    const empty = (await alice.post('/api/chats', {})).body.chat.id as string;
+    const none = await ask(alice, empty, 'How many days of paid holiday are given per year?');
+    expect(none.answer?.status).toBe('not_found');
+    expect(models.llm.calls).toHaveLength(0);
+  });
+
+  it('deleting a chat deletes the documents uploaded into it, and only those', async () => {
+    const alice = await newUser();
+    const kept = await addDocument(alice, 'handbook.md', HOLIDAY);
+    const doomedChat = (await alice.post('/api/chats', {})).body.chat.id as string;
+    const doomed = await addDocument(alice, 'contractors.md', 'Contractors receive 10 days of paid holiday per year.', { chatId: doomedChat });
+
+    expect((await alice.delete(`/api/chats/${doomedChat}`)).status).toBe(204);
+    expect((await alice.get(`/api/documents/${doomed.documentId}`)).status).toBe(404);
+    expect((await alice.get(`/api/documents/${kept.documentId}`)).status).toBe(200);
+    for (const table of ['document_versions', 'chunks', 'version_files', 'version_terms']) {
+      const left = await owner.query(`SELECT 1 FROM ${table} WHERE ${table === 'version_files' ? 'version_id' : 'document_id'} = $1`, [
+        table === 'version_files' ? doomed.versionId : doomed.documentId,
+      ]);
+      expect(left.rowCount, table).toBe(0);
+    }
   });
 });
 

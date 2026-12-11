@@ -68,20 +68,17 @@ export function createChatsRouter({ config, answering }: ChatsRouterDeps): Route
   /**
    * Ask a question. The reply is a stream of server-sent events (AnswerEvent): the saved
    * question, stage updates, then the checked sentences and `done`. Everything that can be
-   * refused (validation, unknown chat or documents) is refused before the stream starts,
+   * refused (validation, an unknown chat) is refused before the stream starts,
    * with the normal error shape.
    */
   router.post('/:id/messages', perUserQuestions, answerSlots, async (req, res) => {
     const chatId = idParam(req, 'id');
     const input = parse(askSchema, req.body);
-    const documentIds = [...new Set((input.documentIds ?? []).map((id) => id.toLowerCase()))];
     const { userId } = currentUser(res);
 
-    const found = await withUser(userId, async (db) => {
-      if (!(await repo.getChat(db, chatId))) return false;
-      // Another user's document is "not found", exactly like one that never existed.
-      return (await repo.unknownDocuments(db, documentIds)).length === 0;
-    });
+    // Another user's chat is "not found", exactly like one that never existed. The answer
+    // reads this chat's documents only.
+    const found = await withUser(userId, async (db) => (await repo.getChat(db, chatId)) !== null);
     if (!found) throw errors.notFound();
 
     res.status(200);
@@ -110,7 +107,6 @@ export function createChatsRouter({ config, answering }: ChatsRouterDeps): Route
           userId,
           chatId,
           question: input.question,
-          documentIds,
           signal: controller.signal,
           requestId: String(res.locals.requestId ?? 'unknown'),
         },

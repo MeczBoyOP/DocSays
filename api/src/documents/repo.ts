@@ -3,6 +3,7 @@
  * inside withUser() and row-level security scopes it to that user.
  */
 import type { DocumentTextResponse, DocumentVersionView, DocumentView, FileType, VersionStatus } from '@docsays/shared';
+import type { SuggestedQuestion } from '../ai/summary.js';
 import type { UserDb } from '../db/index.js';
 
 const VERSION_COLUMNS = `v.id, v.version_number, v.status, v.error, v.file_name, v.file_type, v.byte_size,
@@ -43,8 +44,15 @@ export function toVersionView(row: VersionRow): DocumentVersionView {
     chunkCount: row.chunk_count,
     visionPages: row.vision_pages,
     summary: row.summary,
+    // Stored with their evidence ({question, evidence}); versions read before that, as text.
     suggestedQuestions: Array.isArray(row.suggested_questions)
-      ? row.suggested_questions.filter((q): q is string => typeof q === 'string')
+      ? row.suggested_questions.flatMap((q: unknown) =>
+          typeof q === 'string'
+            ? [q]
+            : q && typeof q === 'object' && typeof (q as { question?: unknown }).question === 'string'
+              ? [(q as { question: string }).question]
+              : [],
+        )
       : [],
     createdAt: iso(row.created_at),
     readyAt: row.ready_at ? iso(row.ready_at) : null,
@@ -52,7 +60,8 @@ export function toVersionView(row: VersionRow): DocumentVersionView {
 }
 
 const DOCUMENT_SELECT = `
-  SELECT d.id, d.name, d.created_at, d.updated_at,
+  SELECT d.id, d.name, d.chat_id, (SELECT ch.title FROM chats ch WHERE ch.id = d.chat_id) AS chat_title,
+    d.created_at, d.updated_at,
     (SELECT row_to_json(c) FROM (
        SELECT ${VERSION_COLUMNS} FROM document_versions v WHERE v.id = d.current_version_id
      ) c) AS current,
@@ -71,6 +80,8 @@ const DOCUMENT_SELECT = `
 interface DocumentRow {
   id: string;
   name: string;
+  chat_id: string | null;
+  chat_title: string | null;
   created_at: Date;
   updated_at: Date;
   current: VersionRow | null;
@@ -82,6 +93,8 @@ function toDocumentView(row: DocumentRow): DocumentView {
   return {
     id: row.id,
     name: row.name,
+    chatId: row.chat_id,
+    chatTitle: row.chat_title,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     current: row.current ? toVersionView(row.current) : null,
@@ -339,7 +352,7 @@ export async function switchToVersion(
     lease: string;
     chunkCount: number;
     summary: string | null;
-    questions: string[];
+    questions: SuggestedQuestion[];
   },
 ): Promise<SwitchResult> {
   const row = await lockDocument(db, input.documentId);
