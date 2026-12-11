@@ -4,6 +4,11 @@ import type { NextConfig } from "next";
 // forwarded to the Express API, so the session cookie is first-party and
 // SameSite=Lax works without any cross-site cookie setup.
 // Note: rewrites are resolved at build time, so set API_INTERNAL_URL when building.
+// On Vercel there is no API beside the app: without the variable every /api call would go
+// to 127.0.0.1, which Vercel refuses (404), so the build stops instead.
+if (process.env.VERCEL && !process.env.API_INTERNAL_URL) {
+  throw new Error("Set API_INTERNAL_URL (for example https://docsays-api.astrylx.com) in the Vercel project, then redeploy.");
+}
 const apiUrl = (process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
 
 const securityHeaders = [

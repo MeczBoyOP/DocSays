@@ -10,36 +10,42 @@ and reranking, the Groq free plan for writing answers).
 
 | | |
 | --- | --- |
-| Run it | one command: [`pnpm run dev`](#run-it) |
+| Try it | https://docsays-nu.vercel.app (sign up with any email; files stay private to your account) |
+| Demo video | <!-- TODO: add the video link --> |
+| Run it | one command: [`pnpm run dev`](#run-it) (needs Node.js 22+, pnpm, and Docker or Windows) |
 | How it works | [architecture](#how-it-works), [ingestion](#ingestion), [answering](#answering) |
 | Proof | [what users asked for, and the test that proves each](#what-users-told-us-and-how-we-prove-it), [eval results](#eval-results) |
-| Decisions | [the main trade-offs](#decisions-and-trade-offs); all 48 in [DECISIONS.md](DECISIONS.md) |
+| Decisions | [the main trade-offs](#decisions-and-trade-offs); all of them (D1–D55 and later dated entries) in [DECISIONS.md](DECISIONS.md) |
 | Not built, risks | [not built](#what-we-chose-not-to-build), [risks](#biggest-risks) |
-| AI setup | [CLAUDE.md](CLAUDE.md) (binding rules), [AI_LOG.md](AI_LOG.md) (21 places the AI was wrong) |
+| AI setup | [CLAUDE.md](CLAUDE.md) (binding rules), [AI_LOG.md](AI_LOG.md) (25 places the AI was wrong) |
 
 ## Run it
 
-You need **Node.js 22+** and **pnpm**. PostgreSQL with pgvector is set up for you on
-Windows; elsewhere, use any PostgreSQL 16+ that has the `vector` extension.
+You need **Node.js 22+**, **pnpm**, and either **Docker** running or Windows.
 
 ```bash
 pnpm install
-cp .env.example .env      # set the two database passwords; optionally GROQ_API_KEY
 pnpm run dev
 ```
 
-Open **http://localhost:3100**, create an account, drop files on **Documents**, and ask on
-**Ask**.
+Open **http://localhost:3100**, create an account, start a chat, add files to it (the
+paperclip, or drop them on the chat), and ask. Each chat answers only from the files added
+to it.
 
-- `pnpm run dev` checks the database is reachable, applies migrations, and starts the API
-  on :4000 and the web app on :3100.
+- `pnpm run dev` creates `.env` from `.env.example` if there is none, makes sure the
+  database is up, applies migrations, and starts the API on :4000 and the web app on
+  :3100. For generated answers, put a free `GROQ_API_KEY` in `.env` and restart.
+- **With Docker:** if nothing answers on the database port in `.env`, it starts
+  PostgreSQL 16 + pgvector from [`docker-compose.yml`](docker-compose.yml), bound to
+  127.0.0.1, with the port and owner password from `.env`, and waits until it is healthy.
 - **Windows without Docker:** if nothing answers on the database port in `.env`, it starts
   a private PostgreSQL 16 + pgvector cluster (`scripts/dev-db.ps1`). The first run
   downloads micromamba (checksum-checked) and installs from conda-forge into
   `%LOCALAPPDATA%\docsays-pg`. No admin rights, no compiler, no change to any existing
   database service.
-- **Anything else:** point `MIGRATION_DATABASE_URL` (an owner role that can create roles)
-  and `DATABASE_URL` (user `docsays_app`, which the migrations create) at your PostgreSQL.
+- **Your own PostgreSQL 16+ with pgvector:** point `MIGRATION_DATABASE_URL` (an owner role
+  that can create roles) and `DATABASE_URL` (user `docsays_app`, which the migrations
+  create) at it; nothing is started then.
 - **The Groq key is optional.** It is free at console.groq.com and needs no payment
   method. Without it, upload, search and refusals still work, but answers, summaries and
   the reading of scanned pages are switched off and the app says so. Nothing ever falls
@@ -51,7 +57,7 @@ Open **http://localhost:3100**, create an account, drop files on **Documents**, 
 
 | Command | What it does |
 | --- | --- |
-| `pnpm test` | 213 API tests against a real PostgreSQL (`docsays_test`, rebuilt each run) |
+| `pnpm test` | 225 API tests against a real PostgreSQL (`docsays_test`, rebuilt each run) |
 | `pnpm run eval` | answer-quality eval on `eval/fixtures`; report in `eval/results/latest.md` |
 | `pnpm run typecheck` / `pnpm run lint` | all workspaces / the web app |
 | `pnpm run build` | production build of the API (`api/dist`) and web app |
@@ -83,6 +89,11 @@ flowchart LR
   no user set, every policy matches nothing. Accounts and sessions are not readable by the
   API at all, only through narrow `SECURITY DEFINER` functions. A test fails if a new
   table is added without this protection.
+- **Each chat has its own documents.** A file is uploaded into a chat, and questions in
+  that chat search only that chat's documents. The filter is in the SQL of every search,
+  with no "all documents" mode, so a chat with no files finds nothing rather than
+  everything. The Documents page lists every file with a link to its chat; uploading there
+  starts a new chat. Deleting a chat deletes its documents.
 - **One store for everything.** Uploaded files live in PostgreSQL next to their chunks,
   under the same policies. Deleting is a cascade in one transaction, with no second system
   to forget.
@@ -106,13 +117,16 @@ flowchart LR
    embedding starts with the document title and section.
 5. **Index.** A local 768-dimension embedding (HNSW index) plus a PostgreSQL full-text
    vector (GIN index), and the document's words for spelling help.
-6. **Switch versions atomically.** A file with an existing name asks: new version, or
-   separate document? A new version is indexed completely while the old one keeps
-   answering. Then one transaction, under a row lock, makes it current and deletes every
-   chunk and the file of the old one. If indexing fails, nothing changes. An identical file
-   is refused as a duplicate.
+6. **Switch versions atomically.** A file with the name of a document already in the chat
+   asks: new version, or separate document? A new version is indexed completely while the
+   old one keeps answering. Then one transaction, under a row lock, makes it current and
+   deletes every chunk and the file of the old one. If indexing fails, nothing changes. An
+   identical file in the same chat is refused as a duplicate.
 7. **Summarise.** With a key, a short summary and 3 to 5 suggested questions are written
-   from that document alone.
+   from that document alone. Each suggestion comes with the words that answer it; they are
+   checked against the text with the same quote check answers get, and the passage they
+   are in is stored with the question. A question whose answer cannot be found is never
+   suggested.
 
 The status is visible all the way through: queued, reading (pages done), indexing, ready,
 or failed with a reason and a Retry button.
@@ -134,8 +148,10 @@ flowchart LR
 
 - **Gate 1 (refuse rather than guess).** Unless some passage reaches cosine similarity
   0.31 or reranker score 0.75, the reply is "I couldn't find this in your documents" and
-  no answering model is called. Both numbers come from the eval (D46). Questions about a
-  whole document ("what is this about?") are answered from its opening passages.
+  no answering model is called. Both numbers come from the eval (D46). Two exceptions,
+  both still checked by Gate 2: questions about a whole document ("what is this about?")
+  are answered from its opening passages, and a suggested question is sent with the
+  passage stored as its evidence, so a question DocSays offered is never refused.
 - **The prompt.** Document text reaches the model only inside numbered `<source>` blocks
   in the user turn, never in the system prompt, with any delimiter tags in the text
   neutralised. The rules say sources are data, not instructions.
@@ -143,7 +159,10 @@ flowchart LR
   - each quote must occur, word for word after normalising case, spacing and
     punctuation, in the very passage it cites;
   - every figure the sentence states must be in its quotes; a quoted table row counts
-    its table's caption and header, where the year or unit of each column is written;
+    its table's caption and header, where the year or unit of each column is written.
+    Also accepted: numbers in the cited document's name ("NIST SP 800-53 Rev 5"), and the
+    year the question names, only when every cited passage mentions that year and no
+    quote names another;
   - a quote from a line written as instructions to an AI is not evidence.
 
   Failing citations are dropped, and a sentence left with none is removed. The quote shown
@@ -169,7 +188,7 @@ PostgreSQL; the eval column is from `pnpm run eval`.
 | "I often upload a newer version of a document. I can't have answers coming from the old one." | Background indexing while the old version answers, then one atomic switch that deletes the old chunks and file. Retrieval reads current, ready versions only. Answers that cited an old version are flagged. | `documents.test.ts` › *keeps answering from the old version until the new one is complete, then switches atomically*; › *leaves the old version working when the new one fails to process*; › *never lets an older version replace a newer one*. `chat.test.ts` › *answers only from the current version*. Eval: 4/4 version questions answered from version 2. |
 | "My files are long PDFs full of tables, not neat text." | Page-by-page PDF reading with page numbers, our own table detection (multi-page tables, running headers), vision for scanned and table-heavy pages, chunks that never split a row and repeat the header, and a quote check that reads a row with its header. | `ingest.test.ts` › *table chunking* (header and caption in every part, no split rows, per-row pages), › *PDF layout*. `documents.test.ts` › *indexes PDF tables with their header row and page numbers*. Eval: 7/7 table-only questions on an 11-page report with seven tables. |
 | "Half my documents were written by other people. I don't always know what's in them." | Document text is data: delimited source blocks, neutralised tags, quotes from instruction-like lines rejected. Untrusted files are parsed in a sandboxed child process. | `chat.test.ts` › *keeps document text out of the instructions and removes an obeyed injection*. `verify.test.ts` › *does not accept quotes from text written as instructions to an AI*. `sandbox.test.ts`. Eval: three planted instructions; both answerable questions got the real figures, the third was refused. |
-| "When I delete something, I expect it to be gone." | Deleting a document, chat or account cascades through versions, chunks, embeddings, jobs and stored files in one transaction. Old answers lose the deleted quotes and any sentence that rested only on them. | `deletion.test.ts`: after each delete, a sweep of every uuid, text, json and bytea column of every table finds no deleted id or marker phrase, including a delete mid-processing; the sweep is first shown to find them all before the delete. `chat.test.ts` › *redacts quotes and sentences that came from a deleted document*. `account.test.ts`. |
+| "When I delete something, I expect it to be gone." | Deleting a document, chat (with the documents uploaded into it) or account cascades through versions, chunks, embeddings, jobs and stored files in one transaction. Old answers lose the deleted quotes and any sentence that rested only on them. | `deletion.test.ts`: after each delete, a sweep of every uuid, text, json and bytea column of every table finds no deleted id or marker phrase, including a delete mid-processing; the sweep is first shown to find them all before the delete. `chat.test.ts` › *redacts quotes and sentences that came from a deleted document*. `account.test.ts`. |
 
 ## Eval results
 
@@ -223,6 +242,7 @@ The main ones. Each is argued, with what it costs, in [DECISIONS.md](DECISIONS.m
 | Decision | Cost we accepted | Why |
 | --- | --- | --- |
 | Isolation enforced by PostgreSQL row-level security, not only by code (D3–D5) | Every query runs in a transaction; background jobs need an explicit user | One forgotten `WHERE user_id` must not leak a document |
+| Each chat answers only from its own documents (migration 0009) | The same file must be added again to use it in another chat | No picker to get wrong; a question can never draw on a document the user did not put in front of it |
 | Refuse at two gates; never stream unchecked tokens (D30, D31, D46) | Some real questions get "not found"; answers appear a few seconds later | The brief: a wrong answer is worse than no answer |
 | Quotes and figures checked in code, never trusted from the model (D31, D48) | More engineering; table rows needed special care | A model's "this is supported" is the claim we are checking |
 | Files stored in PostgreSQL, not a bucket (D16) | A bigger database, no CDN | One isolation mechanism, and deletion is one cascade |
@@ -254,8 +274,9 @@ The main ones. Each is argued, with what it costs, in [DECISIONS.md](DECISIONS.m
   stemming and spelling help are English-trained.
 - **Horizontal scaling.** Rate limits live in memory and the worker runs inside the API
   process (D8, D17): right for one instance, not for several.
-- **Docker Compose and a deployed URL.** Deferred by the owner; see
-  [deployment notes](#deployment-notes).
+- **Moving or sharing a document between chats.** A file belongs to the chat it was
+  uploaded into; using it elsewhere means adding it there too (duplicates are only
+  refused within one chat).
 
 ## Biggest risks
 
@@ -308,7 +329,9 @@ cookies stay same-origin (D6). Why and at what cost: [DECISIONS D55](DECISIONS.m
    `ssh -t root@200.97.185.104 bash /root/docsays-setup.sh`. It asks you to add a
    read-only deploy key in GitHub and for the Groq key, and prints `DEPLOY_SSH_KEY`.
 3. GitHub: add `DEPLOY_SSH_KEY` as an Actions secret on MeczBoyOP/DocSays.
-4. Vercel: set `API_INTERNAL_URL=https://docsays-api.astrylx.com` and redeploy.
+4. Vercel: set `API_INTERNAL_URL=https://docsays-api.astrylx.com` and redeploy. A Vercel
+   build without it now fails on purpose: the rewrites are fixed at build time, and the
+   fallback (`127.0.0.1:4000`) made every `/api` call a 404 on Vercel.
 
 **What the API needs from a host** (still true anywhere): PostgreSQL 16+ with pgvector and
 an owner login that can `CREATE ROLE`; one long-running Node 22+ process (the ingest
@@ -320,16 +343,19 @@ worker and parsing sandbox rule out serverless) with about 2 GB of memory and a 
 - [CLAUDE.md](CLAUDE.md) holds the binding rules the AI worked under: the brief's six
   quotes, the seven invariants each with a test, the RLS design and the coding rules. It
   was drafted by Claude from the phase prompts and the brief.
-- [AI_LOG.md](AI_LOG.md) records 21 places the AI was wrong and how each was caught, as
-  they happened. Three that mattered:
+- [AI_LOG.md](AI_LOG.md) records 25 places the AI was wrong and how each was caught, as
+  they happened. Four that mattered:
   - **18:** a deleted document's id stayed in chat history. Found by making the deletion
     test search every column instead of a list.
   - **19:** the first Gate 1 calibration was overfitted. Found by reading the per-question
     scores before using them.
   - **21:** the quote check removed correct table answers. Found by the eval and its
     trace.
-- [DECISIONS.md](DECISIONS.md) records 48 decisions with their costs, written when each
-  was made.
+  - **25:** a suggested question came back "not found". The AI blamed the search and fixed
+    the wrong stage; replaying the real requests showed high relevance scores and the
+    answer being dropped later, by the figure check and by passage selection.
+- [DECISIONS.md](DECISIONS.md) records every decision with its cost (D1–D55, then dated
+  entries), written when each was made.
 - The work ran in six phases from one plan. Each phase ended with passing tests and a
   commit; the history shows them.
 
@@ -346,9 +372,10 @@ api/              Express API, ingest worker, migrations, eval scripts, tests
   src/answer      retrieval, Gate 1, prompt, Gate 2 (verify.ts), answering
   src/chats       chats, messages and citations
   migrations/     forward-only SQL, checksummed
-  test/           213 tests against real PostgreSQL
+  test/           225 tests against real PostgreSQL
 web/              Next.js app: landing page, sign-in, Ask, Documents, account panel
 packages/shared/  Zod schemas and types used by both
 eval/             fixtures, questions and the latest results
-scripts/          dev database (Windows) and the database check
+scripts/          the database check (starts Docker or the Windows cluster) and dev-db.ps1
+docker-compose.yml  the development database (PostgreSQL 16 + pgvector)
 ```

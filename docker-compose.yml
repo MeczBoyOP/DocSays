@@ -1,0 +1,30 @@
+# The development database: PostgreSQL 16 with pgvector, for `pnpm run dev`, `pnpm test`
+# and `pnpm run eval`. scripts/ensure-db.mjs starts it when Docker is available and nothing
+# answers yet on the database port, passing the port and owner password from .env
+# (MIGRATION_DATABASE_URL), so the two can never disagree.
+#
+# Bound to 127.0.0.1: reachable from this machine only. Production uses its own file,
+# deploy/postgres/docker-compose.yml.
+name: docsays-dev
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${DOCSAYS_DB_USER:-postgres}
+      # Set by scripts/ensure-db.mjs from .env. Postgres refuses to initialise without one.
+      POSTGRES_PASSWORD: ${DOCSAYS_DB_PASSWORD:-}
+      POSTGRES_DB: ${DOCSAYS_DB_NAME:-docsays}
+    ports:
+      - "127.0.0.1:${DOCSAYS_DB_PORT:-54329}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:

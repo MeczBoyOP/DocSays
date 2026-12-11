@@ -669,3 +669,19 @@ commit, migrations before the switch, health check and rollback).
   presented as 2025 is still removed. Other numbers must still be quoted.
 - **The eval gained `table-five-year`** (2025 revenue and operating profit, answered from
   a table and from prose), the question that exposed this.
+
+## One command on any machine with Docker (2026-12-12)
+
+- **`pnpm run dev` starts the database in Docker when nothing answers on its port.** It
+  uses a root `docker-compose.yml` (PostgreSQL 16 + pgvector, bound to 127.0.0.1). The
+  port, owner user and password are taken from `.env` (`MIGRATION_DATABASE_URL`) and
+  passed in by `scripts/ensure-db.mjs`, so the container and the migrations cannot
+  disagree. Without a `.env`, it copies `.env.example` first. A fresh clone now runs with
+  `pnpm install` and `pnpm run dev` on macOS and Linux, as it already did on Windows.
+  Reviewers were the reason: before this, they had to install PostgreSQL and pgvector
+  themselves. A database that already answers on the port is left alone.
+- **A Vercel build fails without `API_INTERNAL_URL`.** Next.js fixes rewrites at build
+  time. The local fallback, `127.0.0.1:4000`, made Vercel answer every `/api` call with a
+  404 ("DNS_HOSTNAME_RESOLVED_PRIVATE"): the site loaded, but nobody could sign up. A
+  failed build keeps the last good deployment live, which is better than shipping one
+  that cannot reach its API.
