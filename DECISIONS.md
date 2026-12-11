@@ -66,5 +66,12 @@ every login. A fixed, less common port avoids that.
 **D13. UI echoes the ViralLens site** (Be Vietnam Pro + Inter, white and cream surfaces,
 ink text, strong blue, large rounding) with our own shades, wordmark and layouts.
 
+**D14. Local dev database is PostgreSQL 16 + pgvector 0.8.6 from conda-forge.** No official
+pgvector build exists for PostgreSQL 18 on Windows. Compiling one needs the MSVC Build Tools
+(admin rights, about 4–6 GB), and the community DLLs are unsigned. `scripts/dev-db.ps1
+install` uses micromamba (checksum-checked) to put a matched PostgreSQL 16 and pgvector in a
+user folder with no admin and no compiler. Cost: the dev database is 16, not 18. Nothing in
+the schema needs 17+, and Docker or hosted setups can run any version that has pgvector.
+
 **Deferred on purpose:** Docker Compose, hosting and the fresh-clone check come after the
 application code works (owner's call on 2026-12-11).
