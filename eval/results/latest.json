@@ -14,14 +14,14 @@
   "retrieval": {
     "text-ceo": {
       "bestSimilarity": 0.4651589830267129,
-      "bestRelevance": 0.9995302275308441,
+      "bestRelevance": 0.9995329073304022,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
     },
     "text-netzero": {
       "bestSimilarity": 0.4675904551040617,
-      "bestRelevance": 0.9993374894970275,
+      "bestRelevance": 0.9993431781784264,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
@@ -49,7 +49,7 @@
     },
     "text-customers": {
       "bestSimilarity": 0.5308277169116653,
-      "bestRelevance": 0.8209317578270765,
+      "bestRelevance": 0.8315700269804874,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": false
@@ -63,7 +63,7 @@
     },
     "table-five-year": {
       "bestSimilarity": 0.5180337429046667,
-      "bestRelevance": 0.9944624069449891,
+      "bestRelevance": 0.994524808608114,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
@@ -77,7 +77,7 @@
     },
     "table-custops": {
       "bestSimilarity": 0.4683157307380055,
-      "bestRelevance": 0.9986502309058878,
+      "bestRelevance": 0.9986438378123347,
       "overview": false,
       "foundInTop5": true,
       "evidenceSent": true
@@ -189,7 +189,7 @@
     },
     "none-ev-2030": {
       "bestSimilarity": 0.3860415403234584,
-      "bestRelevance": 0.748986596543401,
+      "bestRelevance": 0.7349500944520843,
       "overview": false,
       "foundInTop5": null,
       "evidenceSent": null
@@ -219,12 +219,12 @@
   "outcomes": {
     "text-ceo": {
       "status": "verified",
-      "text": "Mara Ellison became chief executive on 3 March 2025, succeeding Tom Reddy.",
+      "text": "Mara Ellison became chief executive on 3 March 2025, succeeding Tom Reddy, who retired after eleven years in the role.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
           "version": 1,
-          "quote": "Mara Ellison became chief executive on 3 March 2025, succeeding Tom Reddy",
+          "quote": "Mara Ellison became chief executive on 3 March 2025, succeeding Tom Reddy, who retired after eleven years in the role",
           "accurate": true
         }
       ],
@@ -249,19 +249,13 @@
     },
     "text-dunmore": {
       "status": "verified",
-      "text": "The Dunmore cross‑dock was closed after flood damage in July made the building unsafe to repair, leading to its closure in September 2025.",
+      "text": "The Dunmore site was closed because flood damage in July 2025 made the building unsafe to repair, leading to its closure in September 2025.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
           "version": 1,
           "quote": "We closed the Dunmore cross-dock in September 2025 after flood damage in July made the building unsafe to repair",
           "accurate": true
-        },
-        {
-          "document": "annual-report-2025.pdf",
-          "version": 1,
-          "quote": "Dunmore | 12,300 | 2006 | Closed Sept 2025",
-          "accurate": false
         }
       ],
       "correct": true,
@@ -285,7 +279,7 @@
     },
     "text-risk": {
       "status": "verified",
-      "text": "The principal risk remains a shortage of qualified HGV drivers.",
+      "text": "The company's principal risk is a shortage of qualified HGV drivers.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
@@ -308,19 +302,13 @@
     },
     "text-evpilot": {
       "status": "verified",
-      "text": "The electric van pilot is running in Leeds and includes 40 vans.",
+      "text": "The electric van pilot is running in Leeds. The pilot includes 40 electric vans.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
           "version": 1,
           "quote": "In 2025 we began a pilot of 40 electric vans in Leeds",
           "accurate": true
-        },
-        {
-          "document": "annual-report-2025.pdf",
-          "version": 1,
-          "quote": "Electric vans | 40 | 0.6 | Electric",
-          "accurate": false
         }
       ],
       "correct": true,
@@ -329,18 +317,24 @@
     },
     "table-five-year": {
       "status": "verified",
-      "text": "Revenue in 2025 was £602.7 million and operating profit was £43.6 million.",
+      "text": "The company’s revenue in 2025 was £602.7 million. The operating profit in 2025 was £43.6 million. Table 7 confirms the 2025 revenue of 602.7 million pounds and operating profit of 43.6 million pounds.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
           "version": 1,
-          "quote": "2025 | 602.7 | 43.6 | 4,314",
+          "quote": "Revenue grew 6.1% to £602.7m",
           "accurate": true
         },
         {
           "document": "annual-report-2025.pdf",
           "version": 1,
-          "quote": "Revenue grew 6.1% to £602.7m and operating profit rose to £43.6m",
+          "quote": "operating profit rose to £43.6m",
+          "accurate": false
+        },
+        {
+          "document": "annual-report-2025.pdf",
+          "version": 1,
+          "quote": "2025 | 602.7 | 43.6 | 4,314",
           "accurate": true
         }
       ],
@@ -380,7 +374,7 @@
     },
     "table-reefers": {
       "status": "verified",
-      "text": "There are 138 refrigerated trailers in the fleet.",
+      "text": "The fleet includes 138 refrigerated trailers.",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
@@ -425,7 +419,7 @@
     },
     "table-felixstowe": {
       "status": "verified",
-      "text": "The Felixstowe site has a floor area of 42,000 m2.",
+      "text": "The floor area of the Felixstowe site is 42,000 m².",
       "citations": [
         {
           "document": "annual-report-2025.pdf",
@@ -455,7 +449,7 @@
     },
     "version-meals": {
       "status": "verified",
-      "text": "The daily meal allowance is £40 for travel within the United Kingdom.",
+      "text": "The daily meal allowance for travel within the United Kingdom is £40.",
       "citations": [
         {
           "document": "travel-policy.md",
@@ -485,7 +479,7 @@
     },
     "version-flights": {
       "status": "verified",
-      "text": "Flights must be booked at least 21 days before departure",
+      "text": "Flights must be booked at least 21 days before departure.",
       "citations": [
         {
           "document": "travel-policy.md",
@@ -500,7 +494,7 @@
     },
     "version-mileage": {
       "status": "verified",
-      "text": "Business mileage in a personal car is reimbursed at 52p per mile for the first 10,000 miles in a tax year and 25p per mile after that.",
+      "text": "The mileage rate for using a personal car on business is 52p per mile for the first 10,000 miles in a tax year and 25p per mile after that.",
       "citations": [
         {
           "document": "travel-policy.md",

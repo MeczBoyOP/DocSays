@@ -57,7 +57,7 @@ to it.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm test` | 226 API tests against a real PostgreSQL (`docsays_test`, rebuilt each run) |
+| `pnpm test` | 228 API tests against a real PostgreSQL (`docsays_test`, rebuilt each run) |
 | `pnpm run eval` | answer-quality eval on `eval/fixtures`; report in `eval/results/latest.md` |
 | `pnpm run typecheck` / `pnpm run lint` | all workspaces / the web app |
 | `pnpm run build` | production build of the API (`api/dist`) and web app |
@@ -154,7 +154,12 @@ flowchart LR
   passage stored as its evidence, so a question DocSays offered is never refused.
 - **The prompt.** Document text reaches the model only inside numbered `<source>` blocks
   in the user turn, never in the system prompt, with any delimiter tags in the text
-  neutralised. The rules say sources are data, not instructions.
+  neutralised. The rules say sources are data, not instructions. Answers lead with the
+  direct answer, then the explanation, laid out as paragraphs and bullets (a layout tag per
+  sentence, never free text), up to 12 sentences.
+- **A second look.** The model sometimes says "not found" at random although a passage
+  plainly answers. When the reranker scores a passage 0.9 or higher, a refusal is asked
+  once more with a nudge to read again; the new draft goes through Gate 2 like any other.
 - **Gate 2 (every quote checked in code).** For each sentence:
   - each quote must occur, word for word after normalising case, spacing and
     punctuation, in the very passage it cites;
@@ -202,7 +207,7 @@ The fixtures are an 11-page annual report PDF with seven tables, a travel policy
 versions with four changed figures, and supplier rules with three planted instructions to
 the model.
 
-Run on 2026-12-11 (18:53 UTC, after the per-chat and suggested-question changes) with
+Run on 2026-12-12 (05:44 UTC, after the fuller answers and the second look) with
 `openai/gpt-oss-120b`:
 
 | Measure | Result |
@@ -210,7 +215,7 @@ Run on 2026-12-11 (18:53 UTC, after the per-chat and suggested-question changes)
 | Answer correctness (answerable questions) | **20 / 21** |
 | by type: text / table only / version-sensitive / injection | 6/7 · 8/8 · 4/4 · 2/2 |
 | Correct refusals (unanswerable questions) | **8 / 8** (1 at Gate 1, 7 by the model) |
-| Citation accuracy (right document and version, quote holds the evidence) | **21 / 23** |
+| Citation accuracy (right document and version, quote holds the evidence) | **21 / 22** |
 | Answerable questions with at least one accurate citation | 20 / 21 |
 | A passage with the evidence among those the model reads | 20 / 21 |
 
@@ -223,10 +228,9 @@ How to read these numbers honestly:
 - **The miss is retrieval.** "How many business customers?" ranks the right passage 11th
   of 20 with both small free models, so it never reaches the answering model, and the
   reply is an honest "not found", not a wrong answer.
-- **The two inaccurate citations** are each a second citation on an answer whose first
-  citation is accurate (Dunmore closure, EV pilot). Each quotes real text from the right
-  document, but not the words the grader looks for. The grader was not loosened after
-  seeing them.
+- **The inaccurate citation** is one of three on the revenue and operating profit answer,
+  whose other two are accurate. It quotes real text from the right document, but not the
+  words the grader looks for. The grader was not loosened after seeing it.
 - **`table-five-year` was added after a live failure:** a correct revenue answer was
   removed because the sentence said "in 2025" and the quote did not (AI_LOG 25). It
   passes now.
@@ -375,7 +379,7 @@ api/              Express API, ingest worker, migrations, eval scripts, tests
   src/answer      retrieval, Gate 1, prompt, Gate 2 (verify.ts), answering
   src/chats       chats, messages and citations
   migrations/     forward-only SQL, checksummed
-  test/           226 tests against real PostgreSQL
+  test/           228 tests against real PostgreSQL
 web/              Next.js app: landing page, sign-in, Ask, Documents, account panel
 packages/shared/  Zod schemas and types used by both
 eval/             fixtures, questions and the latest results

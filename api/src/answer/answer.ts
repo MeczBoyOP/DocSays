@@ -75,6 +75,10 @@ export const MESSAGES = {
 } as const;
 
 const ANSWER_MAX_TOKENS = 2400;
+/** Reranker score above which a "not found" from the model gets a second look. */
+export const SECOND_LOOK_RELEVANCE = 0.9;
+const SECOND_LOOK =
+  'Read every source again before deciding. If any source states what the question asks, even in other words or only in part, answer from it with exact quotes. Set "not_found" only if no source does.';
 const REWRITE_MAX_TOKENS = 200;
 
 type ContextSettings = Pick<AnswerSettings, 'contextChunks' | 'contextMinRelevance' | 'contextMinSimilarity'>;
@@ -285,7 +289,31 @@ export async function answerQuestion(deps: AnswerDeps, request: AskRequest, emit
       }
       throw err;
     }
-    const draft = parseDraft(reply);
+    let draft = parseDraft(reply);
+
+    // A second look. The model sometimes says "not found" at random when a passage plainly
+    // answers (seen in about 1 of 5 runs on one question, with identical sources). When the
+    // reranker is near certain a passage answers, a refusal gets one more try with a nudge
+    // to read again. Gate 2 checks the second draft exactly like the first, so this can only
+    // turn a refusal into a checked answer, never let an unchecked one through.
+    if (draft?.notFound && best >= SECOND_LOOK_RELEVANCE) {
+      log.secondLook = true;
+      try {
+        const again = await completeWithFallback(models.llm, settings.chatModels, {
+          messages: [...buildAnswerMessages(standalone, sources), { role: 'user', content: SECOND_LOOK }],
+          maxTokens: ANSWER_MAX_TOKENS,
+          json: true,
+          temperature: 0,
+          signal,
+        });
+        const second = parseDraft(again.reply);
+        if (second && !second.notFound) draft = second;
+      } catch (err) {
+        if (signal.aborted) throw err;
+        // The first draft stands: a refusal is a safe answer.
+      }
+    }
+
     if (!draft) {
       log.gate = 'unparseable';
       emit({ type: 'done', message: await finish({ status: 'error', content: MESSAGES.unreadable }) });

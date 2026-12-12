@@ -318,6 +318,45 @@ describe('answering', () => {
     expect(answer).toMatchObject({ status: 'not_found', content: NOT_FOUND_ANSWER });
   });
 
+  it('takes a second look when the model refuses although a passage plainly answers', async () => {
+    const alice = await newUser();
+    await addDocument(alice, 'handbook.md', HOLIDAY);
+    const chatId = await newChat(alice);
+    // Every word of the question is in the passage, so the reranker is sure it answers.
+    const question = 'Every employee receives paid holiday per year?';
+    let n = 0;
+    models.llm.reply = (request) => {
+      n += 1;
+      if (n === 1) return JSON.stringify({ not_found: true, sentences: [] });
+      expect(request.messages.at(-1)?.content).toContain('Read every source again');
+      return JSON.stringify({
+        sentences: [{ text: 'Employees get 25 days of paid holiday a year.', citations: [{ source: 1, quote: 'receives 25 days of paid holiday per year' }] }],
+      });
+    };
+    const { answer } = await ask(alice, chatId, question);
+    expect(answeringCalls()).toHaveLength(2);
+    expect(answer).toMatchObject({ status: 'verified', sentences: [{ text: 'Employees get 25 days of paid holiday a year.', citations: [1] }] });
+  });
+
+  it('keeps the refusal when the second look also refuses or invents a quote', async () => {
+    const alice = await newUser();
+    await addDocument(alice, 'handbook.md', HOLIDAY);
+    const chatId = await newChat(alice);
+    const question = 'Every employee receives paid holiday per year?';
+    models.llm.reply = () => JSON.stringify({ not_found: true, sentences: [] });
+    expect((await ask(alice, chatId, question)).answer?.status).toBe('not_found');
+    expect(answeringCalls()).toHaveLength(2);
+
+    let n = 0;
+    models.llm.reply = () =>
+      ++n % 2 === 1
+        ? JSON.stringify({ not_found: true, sentences: [] })
+        : JSON.stringify({ sentences: [{ text: 'Employees get 40 days.', citations: [{ source: 1, quote: 'receives 40 days of paid holiday' }] }] });
+    const { answer, events } = await ask(alice, chatId, question);
+    expect(answer?.status).toBe('not_found');
+    expect(JSON.stringify(events)).not.toContain('40 days');
+  });
+
   it('reports a reply it cannot check instead of showing it', async () => {
     const alice = await newUser();
     await addDocument(alice, 'handbook.md', HOLIDAY);

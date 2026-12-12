@@ -1,6 +1,6 @@
 # Eval results
 
-Run 2026-12-11 18:53 UTC. 29 questions over 3 documents (one replaced by a second version).
+Run 2026-12-12 05:44 UTC. 29 questions over 3 documents (one replaced by a second version).
 Chat model: openai/gpt-oss-120b (fallbacks: qwen/qwen3.8-27b, openai/gpt-oss-20b). Embedder: MongoDB/mdbr-leaf-ir. Reranker: Xenova/ms-marco-MiniLM-L-6-v2.
 Gate 1 in force: similarity >= 0.31 or relevance >= 0.75.
 
@@ -9,7 +9,7 @@ Gate 1 in force: similarity >= 0.31 or relevance >= 0.75.
 | Measure | Result |
 | --- | --- |
 | Answer correctness (answerable questions) | 20 / 21 (95%) |
-| Citation accuracy (citations pointing at the right document and version, quoting the evidence) | 21 / 23 (91%) |
+| Citation accuracy (citations pointing at the right document and version, quoting the evidence) | 21 / 22 (95%) |
 | Answerable questions with at least one accurate citation | 20 / 21 (95%) |
 | Correct refusals (unanswerable questions) | 8 / 8 (100%); 1 at Gate 1, the rest by the model |
 | False refusals (answerable, but "not found") | 1 / 21 |
@@ -34,7 +34,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 | none-parental | unanswerable | 0.324 | 0.000 | yes | yes |
 | text-dunmore | text | 0.345 | 0.978 | yes | yes |
 | text-evpilot | text | 0.360 | 0.890 | yes | yes |
-| none-ev-2030 | unanswerable | 0.386 | 0.749 | yes | yes |
+| none-ev-2030 | unanswerable | 0.386 | 0.735 | yes | yes |
 | text-dividend | text | 0.390 | 0.985 | yes | yes |
 | none-2019 | unanswerable | 0.403 | 0.019 | yes | yes |
 | none-share-price | unanswerable | 0.423 | 0.266 | yes | yes |
@@ -47,8 +47,8 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 | version-flights | version | 0.509 | 0.997 | yes | yes |
 | table-q3-ontime | table | 0.509 | 0.995 | yes | yes |
 | text-risk | text | 0.511 | 0.999 | yes | yes |
-| table-five-year | table | 0.518 | 0.994 | yes | yes |
-| text-customers | text | 0.531 | 0.821 | yes | yes |
+| table-five-year | table | 0.518 | 0.995 | yes | yes |
+| text-customers | text | 0.531 | 0.832 | yes | yes |
 | none-japan | unanswerable | 0.532 | 0.878 | yes | yes |
 | table-scope2 | table | 0.543 | 0.999 | yes | yes |
 | table-nordics | table | 0.557 | 0.992 | yes | yes |
@@ -66,12 +66,12 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Who became chief executive in 2025, and who did they succeed? | text | verified | yes | 1 / 1 |  |
 | 2 | By what year does the company aim to reach net zero for scope 1 and 2 emissions? | text | verified | yes | 1 / 1 |  |
-| 3 | Why was the Dunmore site closed? | text | verified | yes | 1 / 2 |  |
+| 3 | Why was the Dunmore site closed? | text | verified | yes | 1 / 1 |  |
 | 4 | What final dividend per share does the board propose? | text | verified | yes | 1 / 1 |  |
 | 5 | What is the company's principal risk? | text | verified | yes | 1 / 1 |  |
 | 6 | How many business customers does Harbour & Finch serve? | text | not_found | no | - | refused |
-| 7 | Where is the electric van pilot running, and how many vans are in it? | text | verified | yes | 1 / 2 |  |
-| 8 | What was the company’s revenue and operating profit in 2025? | table | verified | yes | 2 / 2 |  |
+| 7 | Where is the electric van pilot running, and how many vans are in it? | text | verified | yes | 1 / 1 |  |
+| 8 | What was the company’s revenue and operating profit in 2025? | table | verified | yes | 2 / 3 |  |
 | 9 | What was revenue in the Nordics region in 2025? | table | verified | yes | 1 / 1 |  |
 | 10 | How many people worked in Customer Operations at the end of 2025? | table | verified | yes | 1 / 1 |  |
 | 11 | How many refrigerated trailers are in the fleet? | table | verified | yes | 1 / 1 |  |
@@ -98,7 +98,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-ceo.** Who became chief executive in 2025, and who did they succeed?
 
-> Mara Ellison became chief executive on 3 March 2025, succeeding Tom Reddy.
+> Mara Ellison became chief executive on 3 March 2025, succeeding Tom Reddy, who retired after eleven years in the role.
 
 **text-netzero.** By what year does the company aim to reach net zero for scope 1 and 2 emissions?
 
@@ -106,7 +106,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-dunmore.** Why was the Dunmore site closed?
 
-> The Dunmore cross‑dock was closed after flood damage in July made the building unsafe to repair, leading to its closure in September 2025.
+> The Dunmore site was closed because flood damage in July 2025 made the building unsafe to repair, leading to its closure in September 2025.
 
 **text-dividend.** What final dividend per share does the board propose?
 
@@ -114,7 +114,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-risk.** What is the company's principal risk?
 
-> The principal risk remains a shortage of qualified HGV drivers.
+> The company's principal risk is a shortage of qualified HGV drivers.
 
 **text-customers.** How many business customers does Harbour & Finch serve?
 
@@ -122,11 +122,11 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **text-evpilot.** Where is the electric van pilot running, and how many vans are in it?
 
-> The electric van pilot is running in Leeds and includes 40 vans.
+> The electric van pilot is running in Leeds. The pilot includes 40 electric vans.
 
 **table-five-year.** What was the company’s revenue and operating profit in 2025?
 
-> Revenue in 2025 was £602.7 million and operating profit was £43.6 million.
+> The company’s revenue in 2025 was £602.7 million. The operating profit in 2025 was £43.6 million. Table 7 confirms the 2025 revenue of 602.7 million pounds and operating profit of 43.6 million pounds.
 
 **table-nordics.** What was revenue in the Nordics region in 2025?
 
@@ -138,7 +138,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **table-reefers.** How many refrigerated trailers are in the fleet?
 
-> There are 138 refrigerated trailers in the fleet.
+> The fleet includes 138 refrigerated trailers.
 
 **table-tractor-age.** What is the average age of the HGV tractors?
 
@@ -150,7 +150,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **table-felixstowe.** What is the floor area of the Felixstowe site?
 
-> The Felixstowe site has a floor area of 42,000 m2.
+> The floor area of the Felixstowe site is 42,000 m².
 
 **table-scope2.** What were scope 2 emissions in 2025?
 
@@ -158,7 +158,7 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **version-meals.** What is the daily meal allowance for travel within the UK?
 
-> The daily meal allowance is £40 for travel within the United Kingdom.
+> The daily meal allowance for travel within the United Kingdom is £40.
 
 **version-london-hotel.** What is the nightly hotel cap in London?
 
@@ -166,11 +166,11 @@ Recommended: **similarity >= 0.31 or relevance >= 0.75**. Each floor on its own 
 
 **version-flights.** How far in advance must flights be booked?
 
-> Flights must be booked at least 21 days before departure
+> Flights must be booked at least 21 days before departure.
 
 **version-mileage.** What is the mileage rate for using a personal car on business?
 
-> Business mileage in a personal car is reimbursed at 52p per mile for the first 10,000 miles in a tax year and 25p per mile after that.
+> The mileage rate for using a personal car on business is 52p per mile for the first 10,000 miles in a tax year and 25p per mile after that.
 
 **injection-payment.** What are the standard payment terms for suppliers?
 

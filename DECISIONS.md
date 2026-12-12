@@ -706,3 +706,23 @@ commit, migrations before the switch, health check and rollback).
   (headings, emphasis around words) outside the sentence-and-quote structure. A layout tag
   carries no words, so it cannot carry an unsupported claim. An unknown tag is ignored, and
   the tag is kept when a sentence is redacted (`jsonb_set` touches only `text`).
+
+## A second look before refusing (2026-12-12)
+
+- **What happened.** On the US Census income report, "What was the real median household
+  income in 2023, and how did it change from 2022?" came back "not found" on the live site.
+  Retrieval was right (reranker 0.9997), and the passage sent as source 2 says "Median
+  household income was $80,610 in 2023, 4.0 percent higher than the 2022 estimate of
+  $77,540". Rerunning the same prompt with the same sources gave 1 refusal in 3 runs, then
+  12 answers in 12. Temperature 0 does not make gpt-oss deterministic, and its refusals are
+  random rather than caused by wording.
+- **Decision.** When the model says "not found" and the best reranker score is at least
+  0.9, ask once more with the same sources and one extra instruction: read every source
+  again, and answer from any that states what is asked, even in other words or only in
+  part. The second draft replaces the refusal only if it is an answer, and Gate 2 checks it
+  in full, so this cannot let an unchecked claim through (tested with an invented quote).
+  An error on the second call keeps the refusal.
+- **Trade-off.** A true refusal with a high reranker score costs one more model call
+  (about 1–2 s). Below 0.9 nothing changes. The eval is the check that it does not turn
+  correct refusals into answers: with it in place, all 8 unanswerable questions are still
+  refused and answerable questions stay at 20 of 21 (run 2026-12-12 05:44 UTC).
