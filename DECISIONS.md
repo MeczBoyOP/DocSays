@@ -685,3 +685,24 @@ commit, migrations before the switch, health check and rollback).
   404 ("DNS_HOSTNAME_RESOLVED_PRIVATE"): the site loaded, but nobody could sign up. A
   failed build keeps the last good deployment live, which is better than shipping one
   that cannot reach its API.
+- **The guard also refuses a local address** (localhost, 127.x, 10.x, 192.168.x,
+  172.16–31.x). A value that was set but still pointed at the laptop failed the same way.
+
+## Answers read like an assistant, still only from the documents (2026-12-12)
+
+- **Fuller answers.** Testers expect to talk to it the way they talk to ChatGPT or Claude.
+  The old prompt said "Be brief: at most 6 sentences", so explanations came back as one
+  line. The prompt now asks for a direct answer first, then the how and why from the
+  sources. Depth follows the question: one or two sentences for a fact, up to 12 for an
+  explanation, a comparison or a summary. The answer token budget went from 1,200 to 2,400.
+  Nothing about checking changed: every sentence still needs a quote that is found in its
+  source, and the numbers rule still applies.
+- **Each sentence must stand on its own.** Gate 2 removes any sentence it cannot check.
+  When a removed sentence was the one that introduced a topic, the next sentence began with
+  "This masking..." and pointed at nothing. The model is now told to name its subject
+  instead of opening with "This", "It" or "They".
+- **Paragraphs and bullets, without free markdown.** A sentence may carry `block: "p"`
+  (new paragraph) or `block: "li"` (bullet point). Markdown would have put unchecked text
+  (headings, emphasis around words) outside the sentence-and-quote structure. A layout tag
+  carries no words, so it cannot carry an unsupported claim. An unknown tag is ignored, and
+  the tag is kept when a sentence is redacted (`jsonb_set` touches only `text`).

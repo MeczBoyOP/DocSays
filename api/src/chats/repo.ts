@@ -82,9 +82,10 @@ interface CitationRow {
 
 function readSentences(raw: unknown): AnswerSentence[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((s: { text?: unknown; citations?: unknown }) => ({
+  return raw.map((s: { text?: unknown; citations?: unknown; block?: unknown }) => ({
     text: typeof s.text === 'string' ? s.text : null,
     citations: Array.isArray(s.citations) ? s.citations.filter((n): n is number => typeof n === 'number') : [],
+    ...(s.block === 'p' || s.block === 'li' ? { block: s.block } : {}),
   }));
 }
 

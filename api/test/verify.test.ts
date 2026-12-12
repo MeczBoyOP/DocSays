@@ -375,6 +375,27 @@ describe('prompt', () => {
     expect(parseDraft('{"sentences": "nope"}')).toBeNull();
   });
 
+  it('keeps paragraph and bullet layout, ignores an unknown one, and layout never rescues a sentence', () => {
+    const draft = parseDraft(
+      JSON.stringify({
+        sentences: [
+          { text: 'Leave is 25 days.', citations: [{ source: 1, quote: 'Leave is 25 days' }] },
+          { block: 'li', text: 'Carry over 5 days.', citations: [{ source: 1, quote: 'carry over 5 days' }] },
+          { block: 'heading', text: 'Unsupported claim.', citations: [{ source: 1, quote: 'not in the text' }] },
+          { block: 'p', text: 'Ask HR first', citations: [{ source: 1, quote: 'Ask HR first' }] },
+        ],
+      }),
+    )!;
+    expect(draft.sentences.map((s) => s.block)).toEqual([undefined, 'li', undefined, 'p']);
+    const answer = verifyDraft(draft, [source(1, 'Leave is 25 days. You may carry over 5 days. Ask HR first.')]);
+    expect(answer.status).toBe('partly_verified');
+    expect(answer.sentences).toEqual([
+      { text: 'Leave is 25 days.', citations: [1] },
+      { text: 'Carry over 5 days.', citations: [2], block: 'li' },
+      { text: 'Ask HR first.', citations: [3], block: 'p' },
+    ]);
+  });
+
   it('parses a rewritten question', () => {
     expect(parseRewrite('{"question": "  What was revenue in 2023?  "}')).toBe('What was revenue in 2023?');
     expect(parseRewrite('{"question": ""}')).toBeNull();

@@ -74,7 +74,7 @@ export const MESSAGES = {
   stopped: 'The answer was stopped before it finished.',
 } as const;
 
-const ANSWER_MAX_TOKENS = 1200;
+const ANSWER_MAX_TOKENS = 2400;
 const REWRITE_MAX_TOKENS = 200;
 
 type ContextSettings = Pick<AnswerSettings, 'contextChunks' | 'contextMinRelevance' | 'contextMinSimilarity'>;

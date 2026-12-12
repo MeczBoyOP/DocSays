@@ -75,9 +75,7 @@ export function Sentences({
   onSelect: (selection: SelectedCitation) => void;
 }) {
   const byN = new Map(citations.map((c) => [c.n, c]));
-  return (
-    <p className="leading-relaxed">
-      {sentences.map((sentence, index) => (
+  const renderSentence = (sentence: AnswerSentence, index: number) => (
         <span key={index}>
           {sentence.text === null ? (
             <span className="italic text-muted">[Removed: the document this came from was deleted.]</span>
@@ -98,8 +96,40 @@ export function Sentences({
             );
           })}{" "}
         </span>
-      ))}
-    </p>
+  );
+
+  // "p" starts a paragraph, "li" is a bullet (consecutive bullets share one list), and a
+  // sentence without a block continues whatever came before it.
+  // Each group is a paragraph (one run of sentences) or a list (one run per bullet). A
+  // sentence without a block after a bullet continues that bullet.
+  type Run = number[];
+  const groups: { kind: "p" | "ul"; runs: Run[] }[] = [];
+  sentences.forEach((sentence, index) => {
+    const last = groups.at(-1);
+    if (sentence.block === "li") {
+      if (last?.kind === "ul") last.runs.push([index]);
+      else groups.push({ kind: "ul", runs: [[index]] });
+    } else if (sentence.block === "p" || !last) {
+      groups.push({ kind: "p", runs: [[index]] });
+    } else {
+      last.runs.at(-1)!.push(index);
+    }
+  });
+
+  return (
+    <div className="space-y-3 leading-relaxed">
+      {groups.map((group, g) =>
+        group.kind === "ul" ? (
+          <ul key={g} className="list-disc space-y-1.5 pl-5 marker:text-muted">
+            {group.runs.map((run) => (
+              <li key={run[0]}>{run.map((i) => renderSentence(sentences[i]!, i))}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={g}>{group.runs[0]!.map((i) => renderSentence(sentences[i]!, i))}</p>
+        ),
+      )}
+    </div>
   );
 }
 

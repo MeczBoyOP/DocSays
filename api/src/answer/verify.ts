@@ -34,6 +34,8 @@ export interface DraftCitation {
 }
 
 export interface DraftSentence {
+  /** Layout: "p" starts a paragraph, "li" is a bullet point. Never affects checking. */
+  block?: 'p' | 'li' | undefined;
   text: string;
   citations: DraftCitation[];
 }
@@ -266,7 +268,10 @@ function headerAndRow(passage: string, quote: string): { start: number; end: num
 
 /** Removes [n] markers the model may have written into the text itself. */
 function cleanSentence(text: string): string {
-  return text.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\s+/g, ' ').trim();
+  const clean = text.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\s+/g, ' ').trim();
+  // Sentences are shown one after another: one the model left unended would run into the
+  // next. Punctuation adds no claim, so a missing full stop is supplied.
+  return clean.length === 0 || /[.!?:;…。！？)"”’]$/.test(clean) ? clean : `${clean}.`;
 }
 
 export type QuoteCheck =
@@ -364,7 +369,7 @@ export function verifyDraft(draft: Draft, sources: Source[], question = ''): Ver
       }
       if (!numbers.includes(n)) numbers.push(n);
     }
-    sentences.push({ text, citations: numbers });
+    sentences.push(sentence.block ? { text, citations: numbers, block: sentence.block } : { text, citations: numbers });
   }
 
   const status: VerifiedAnswer['status'] =

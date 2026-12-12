@@ -275,6 +275,8 @@ export interface AnswerSentence {
   text: string | null;
   /** Citation numbers ([n]) supporting this sentence. */
   citations: number[];
+  /** Layout: "p" starts a new paragraph, "li" is a bullet point; absent continues the paragraph. */
+  block?: 'p' | 'li';
 }
 
 export interface MessageView {

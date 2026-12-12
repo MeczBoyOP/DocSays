@@ -57,7 +57,7 @@ to it.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm test` | 225 API tests against a real PostgreSQL (`docsays_test`, rebuilt each run) |
+| `pnpm test` | 226 API tests against a real PostgreSQL (`docsays_test`, rebuilt each run) |
 | `pnpm run eval` | answer-quality eval on `eval/fixtures`; report in `eval/results/latest.md` |
 | `pnpm run typecheck` / `pnpm run lint` | all workspaces / the web app |
 | `pnpm run build` | production build of the API (`api/dist`) and web app |
@@ -379,7 +379,7 @@ api/              Express API, ingest worker, migrations, eval scripts, tests
   src/answer      retrieval, Gate 1, prompt, Gate 2 (verify.ts), answering
   src/chats       chats, messages and citations
   migrations/     forward-only SQL, checksummed
-  test/           225 tests against real PostgreSQL
+  test/           226 tests against real PostgreSQL
 web/              Next.js app: landing page, sign-in, Ask, Documents, account panel
 packages/shared/  Zod schemas and types used by both
 eval/             fixtures, questions and the latest results
