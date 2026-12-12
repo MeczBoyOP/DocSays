@@ -11,7 +11,7 @@ and reranking, the Groq free plan for writing answers).
 | | |
 | --- | --- |
 | Try it | https://docsays-nu.vercel.app (sign up with any email; files stay private to your account) |
-| Demo video | <!-- TODO: add the video link --> |
+| Demo video | [2.5-minute walkthrough on Google Drive](https://drive.google.com/file/d/1LXyZxcXcN92bA57_PYwKi7bXlOCWkzoV/view?usp=sharing) |
 | Run it | one command: [`pnpm run dev`](#run-it) (needs Node.js 22+, pnpm, and Docker or Windows) |
 | How it works | [architecture](#how-it-works), [ingestion](#ingestion), [answering](#answering) |
 | Proof | [what users asked for, and the test that proves each](#what-users-told-us-and-how-we-prove-it), [eval results](#eval-results) |
@@ -262,8 +262,6 @@ The main ones. Each is argued, with what it costs, in [DECISIONS.md](DECISIONS.m
 
 ## What we chose not to build
 
-<!-- DRAFT for the owner to edit before submission. -->
-
 - **Sharing and teams.** Every document belongs to one account. Sharing needs an access
   model (who can see what, and what "delete" means for the others) that the isolation
   design would have to carry everywhere; we kept one owner per row so it could be proved.
@@ -286,8 +284,6 @@ The main ones. Each is argued, with what it costs, in [DECISIONS.md](DECISIONS.m
   refused within one chat).
 
 ## Biggest risks
-
-<!-- DRAFT for the owner to edit before submission. -->
 
 1. **A table parsed wrongly gives a confident wrong number.** Table detection works from
    text positions (D20); merged cells, rotated tables or unusual layouts can attach a
